@@ -1,0 +1,290 @@
+# Schulweg-Roulette
+
+Every morning the same question: U6 from Michelbeuern or 40/41 to Währinger Straße? And will the 59A at Arbeitergasse wait for me (it won't)? So I built something that checks it for me with live Wiener Linien data.
+
+**Live:** https://schulweg-roulette.onrender.com
+
+What it does:
+
+- plans my way to school (Währing → HTL Spengergasse) with the real departures, leg by leg, and picks the faster route
+- tells me on school mornings if I'll make it by 08:00 and how long I can still stay in bed
+- shows Wiener Linien disruptions for my lines
+- station display for the stops around school, including the S-Bahn at Matzleinsdorfer Platz
+- logs every delayed trip on school days and ranks the lines by average delay → "worst line of the week"
+- iPhone widget (Scriptable) and an Android widget
+
+![Dashboard](docs/dashboard.png)
+
+![Worst line of the week](docs/worst-line.png)
+
+```
+.
+├── pom.xml, Dockerfile          Spring Boot 3.5 / Java 21 backend
+├── src/main/resources/static/   web dashboard (index.html)
+├── ios-widget/                  Scriptable script
+└── android-widget/              AppWidgetProvider + resources
+```
+
+## Tracked stops
+
+Stop IDs are RBL numbers from the Wiener Linien OGD stop list. They were checked against the live monitor API.
+
+**Commute.** These stops drive the route recommendation, the commute board and the widgets.
+
+| RBL  | Stop                          | Lines   | Direction                |
+|------|-------------------------------|---------|--------------------------|
+| 4605 | Michelbeuern-AKH              | U6      | Siebenhirten             |
+| 146  | Martinstraße                  | 40/41   | Schottentor              |
+| 4604 | Währinger Straße-Volksoper    | U6      | Siebenhirten             |
+| 396  | Gumpendorfer Straße U         | 6/18/1  | Geiereckstraße / Stadion |
+| 1696 | Arbeitergasse, Gürtel         | 59A     | Oper                     |
+
+**Around HTL Spengergasse.** These stops appear in the dashboard's station display, one card per stop.
+
+| RBL                 | Stop                                   | Lines                        |
+|---------------------|----------------------------------------|------------------------------|
+| 3150, 5410          | Spengergasse                           | 12A, 14A                     |
+| 755, 769, 3139, 7343 | Fendigasse                            | 12A, 14A                     |
+| 754, 770, 1687, 1698 | Reinprechtsdorfer Str. / Arbeitergasse | 12A, 14A, 59A               |
+| 398                 | Arbeitergasse, Gürtel                  | 6, 18                        |
+| 400, 426, 851, 756, 768 | Matzleinsdorfer Platz              | 1, 6, 18, 62, Badner Bahn, 14A |
+| ÖBB 1290501         | Matzleinsdorfer Platz (S-Bahn)         | S-Bahn (S1, S80, …), REX, CJX |
+
+12A doesn't run in the evening, so its rows only show up during the day.
+
+**S-Bahn data.** S-Bahn and regional trains aren't in the Wiener Linien feed. They come from ÖBB's station board (`fahrplan.oebb.at/bin/stboard.exe`), the same data behind ÖBB's Scotty timetable app.
+- The endpoint is public but undocumented, so it could change without notice.
+- If it fails, the trains are skipped and everything else keeps working.
+- To turn it off, set `TRANSIT_OEBB_STATION=`.
+
+**Changing the stops.** Use `TRANSIT_COMMUTE_STOPS` and `TRANSIT_SCHOOL_STOPS`. The school list order is the card order.
+To look up an ID, search for the stop in [wienerlinien-ogd-haltepunkte.csv](https://www.wienerlinien.at/ogd_realtime/doku/ogd/wienerlinien-ogd-haltepunkte.csv). The `StopID` column is the RBL number.
+
+## Route model
+
+The planner checks your commute leg by leg against live departures. At every change it takes the first departure you can still reach. If you would miss the connection by a minute, the next one shows up in the total.
+
+| Route | Legs |
+|-------|------|
+| A | walk → **U6** Michelbeuern → Gumpendorfer Str. → **6/18/1** → **59A** at Arbeitergasse → Reinprechtsdorfer Str. → walk |
+| B | walk → **40/41** Martinstraße → **U6** Währinger Str. → Gumpendorfer Str. → then the same as A |
+
+Both routes can also stay on the tram to Matzleinsdorfer Platz and walk from there. The planner does that whenever it's faster than waiting for the 59A.
+
+`/api/summary` returns:
+- both totals
+- each route's chain, for example `U6 → 18 → 59A`
+- the recommended steps with clock times
+- when to leave and when you'd arrive
+- warnings for delays of +2 min or more on the recommended connection
+
+**Ride times** are constants in `CommutePlanner.java`. They were measured from the Wiener Linien timetable and rounded up:
+- U6 Michelbeuern → Gumpendorfer Str.: 9 min
+- 6/18 Gumpendorfer Str. → Arbeitergasse: 4 min
+- 6/18 Gumpendorfer Str. → Matzleinsdorfer Platz: 8 min
+- 59A Arbeitergasse → Reinprechtsdorfer Str.: 3 min
+
+**Walking times** are personal, so they're settings:
+
+| Property / env var | Default | |
+|---|---|---|
+| `transit.walk.home-to-michelbeuern` / `TRANSIT_WALK_HOME_TO_MICHELBEUERN` | 9 | |
+| `transit.walk.home-to-martinstrasse` / `TRANSIT_WALK_HOME_TO_MARTINSTRASSE` | 3 | |
+| `transit.walk.reinprechtsdorfer-to-school` / `TRANSIT_WALK_REINPRECHTSDORFER_TO_SCHOOL` | 6 | |
+| `transit.walk.matzleinsdorf-to-school` / `TRANSIT_WALK_MATZLEINSDORF_TO_SCHOOL` | 10 | |
+
+On a tie, the 59A wins over Matzleinsdorfer Platz and Route A wins over Route B.
+
+## Run locally
+
+Requires JDK 21 and Maven 3.9+. Without database env vars, the app uses an in-memory H2 database.
+
+```bash
+mvn spring-boot:run          # http://localhost:8080
+mvn test                     # parser, route logic, upsert/leaderboard, API
+```
+
+With Docker:
+
+```bash
+docker build -t schulweg-roulette .
+docker run -p 8080:8080 schulweg-roulette
+```
+
+## API
+
+`GET /api/summary` (CORS `*`)
+
+```json
+{
+  "recommendedRoute": {
+    "recommended": "Michelbeuern U6 → 18 → 59A (~35 min)",
+    "directU6Minutes": 35,
+    "via4041Minutes": 38,
+    "directU6Route": "U6 → 18 → 59A",
+    "via4041Route": "41 → U6 → 6 to Matzleinsdorfer Pl.",
+    "tram618Delay": 1,
+    "leaveInMinutes": 1,
+    "arrivalTime": "07:55",
+    "steps": [
+      { "line": "U6",  "towards": "Siebenhirten", "stop": "Michelbeuern - AKH", "departsIn": 10, "time": "07:30", "delayMinutes": 0 },
+      { "line": "18",  "towards": "Stadion U", "stop": "Gumpendorfer Straße U", "departsIn": 22, "time": "07:42", "delayMinutes": 1 },
+      { "line": "59A", "towards": "Oper, Karlsplatz U", "stop": "Arbeitergasse, Gürtel", "departsIn": 28, "time": "07:48", "delayMinutes": 0 }
+    ],
+    "warnings": [],
+    "onTime": { "schoolStart": "08:00", "makesIt": true, "spareMinutes": 5, "latestLeaveInMinutes": 1, "latestLeaveTime": "07:21" }
+  },
+  "worstLineOfWeek": "59A (+4.2m avg)",
+  "leaderboard": [
+    { "line": "59A", "avgDelay": 4.2, "delayedTrips": 37, "worstSingleDelay": 11 }
+  ],
+  "departures": [
+    { "line": "U6", "towards": "Siebenhirten", "stop": "Michelbeuern - AKH", "stopId": 4605,
+      "countdown": 2, "delayMinutes": 1, "plannedTime": "2026-12-08T15:35:30+01:00" }
+  ],
+  "nearSchool": [
+    { "stop": "Fendigasse",
+      "rows": [ { "line": "14A", "towards": "Reumannplatz U", "countdowns": [5, 17, 32], "delayMinutes": 0 } ] },
+    { "stop": "Matzleinsdorfer Platz (S-Bahn)",
+      "rows": [ { "line": "S80", "towards": "Wien Aspern Nord", "countdowns": [7, 37], "delayMinutes": 1 } ] }
+  ],
+  "disruptions": [
+    { "title": "U6: Polizeieinsatz", "description": "Die U6 fährt nur zwischen Floridsdorf und Westbahnhof.",
+      "lines": ["U6"], "since": "2026-12-09T07:02:00+01:00" }
+  ],
+  "liveDataAvailable": true,
+  "updatedAt": "2026-12-08T14:43:07Z"
+}
+```
+
+- `departures` lists the commute stops for the next 25 minutes. The widgets use this.
+- `nearSchool` groups the school-area stops by name for the next hour: one row per line and direction, with up to 3 countdowns.
+- `GET /api/health` returns `{"status":"ok"}` without calling Wiener Linien. Use it for keep-alive pings.
+- Live data is cached for 20 s, so any number of open dashboards cost one request per upstream API.
+- If the Wiener Linien API is down, `/api/summary` still returns 200 with `liveDataAvailable: false` and the leaderboard.
+- Delay records older than 30 days are purged on weekdays at 06:00.
+- Collection only runs Mon–Fri 06:00–19:00 and not in the school holidays (`TRANSIT_COLLECTOR_CRON`, a Spring cron in Vienna time). Idle database connections close after a minute. Together that lets Neon's free compute scale to zero at night and on weekends. That's about 290 hours a month, well inside the free plan's 100 CU-hours (400 hours at 0.25 CU). Live departures on the dashboard work around the clock either way.
+
+## Configuration
+
+| Env var          | Default                   | Notes                                     |
+|------------------|---------------------------|-------------------------------------------|
+| `PORT`           | `8080`                    | set automatically by Koyeb/Render         |
+| `DATABASE_URL`   | `jdbc:h2:mem:transitdb`   | `postgresql://…` or `jdbc:postgresql://…` |
+| `DB_USER`        | `sa`                      | only for JDBC URLs without credentials    |
+| `DB_PASSWORD`    | *(empty)*                 | only for JDBC URLs without credentials    |
+| `TRANSIT_COMMUTE_STOPS` | `4605,146,4604,396,1696` | RBL numbers                         |
+| `TRANSIT_SCHOOL_STOPS`  | see `application.properties` | RBL numbers, in display order   |
+| `TRANSIT_OEBB_STATION`  | `1290501`          | ÖBB station ID; empty = no trains         |
+| `TRANSIT_SCHOOL_START`  | `08:00`            | for the "will I make it?" check           |
+| `TRANSIT_SCHOOL_HOLIDAYS` | see `application.properties` | `from..to` ranges, no delay logging then |
+| `TRANSIT_DISRUPTION_LINES` | `U6,40,41,6,18,1,59A` | lines whose disruptions are shown  |
+
+The schema is created and updated automatically (`ddl-auto=update`).
+
+### Neon PostgreSQL
+
+1. Create a project on [neon.tech](https://neon.tech). Pick the Frankfurt region; it's closest to Vienna.
+2. Paste Neon's connection string as is. The app turns it into a JDBC URL and takes the user and password from it:
+
+   ```
+   DATABASE_URL=postgresql://user:pass@ep-xyz-pooler.eu-central-1.aws.neon.tech/neondb?sslmode=require
+   ```
+
+**Locally**, the app reads a `.env` file in the project folder. Real environment variables always win over it. The [Neon CLI](https://neon.com/docs/cli) writes that file for you:
+
+```
+npm i -g neon
+neon login
+neon init --project-id <project-id> --org-id <org-id> --no-config
+```
+
+`.env` and `.neon` are git-ignored and kept out of the Docker build.
+
+## Deploy
+
+### Render (recommended)
+
+The free plan needs no credit card and includes 750 instance hours a month.
+
+1. On [render.com](https://render.com), create a **Web Service** from the GitHub repo. Render detects the Dockerfile, so keep runtime = Docker. Pick the Frankfurt region; it's next to the Neon database.
+2. Add `DATABASE_URL` as an environment variable: Neon's connection string, without quotes. Set the Health Check Path to `/api/health`. Render injects `PORT` itself.
+3. Deploy. The first build takes a few minutes.
+
+### Koyeb
+
+Koyeb works the same way, but its free plan may ask for a credit card.
+
+1. Create a Web Service from the repo and choose the **Dockerfile** builder.
+2. Set the exposed port to `8080` and the health check to HTTP `/api/health`.
+3. Add `DATABASE_URL` as a secret. Deploy.
+
+### Keep-alive (cron-job.org)
+
+Free instances go to sleep when nobody visits: Render after 15 minutes, Koyeb after an hour. A sleeping instance also stops the delay collector. So keep it awake only while the collector runs, Mon–Fri 06:00–19:00. That's about 290 hours a month. The rest of the time the app sleeps.
+
+1. Create a free account on [cron-job.org](https://cron-job.org).
+2. Add a cron job with URL `https://<your-app>/api/health`.
+3. Under schedule, choose **custom**:
+   - Days of week: **Monday–Friday**
+   - Hours: **6–18**
+   - Minutes: **every 10 minutes** (0, 10, 20, 30, 40, 50)
+   - Time zone: **Europe/Vienna**
+4. Optionally, turn on failure notifications so you hear about outages.
+
+Waking from sleep takes about a minute, so the first dashboard visit outside these hours is slow. After that it's fast again.
+
+## iOS widget (Scriptable)
+
+1. Install [Scriptable](https://apps.apple.com/app/scriptable/id1405459188) (free).
+2. Create a new script, paste in `ios-widget/schulweg-roulette.js` and name it *Schulweg-Roulette*.
+3. The script talks to the live server at `https://schulweg-roulette.onrender.com`. To use your own deployment, enter its URL in the widget's *Parameter* field.
+4. Add a medium Scriptable widget to the home screen. Long-press it, choose *Edit Widget*, set *Script* to *Schulweg-Roulette* and *When Interacting* to *Open URL*.
+   Tapping the widget then opens the web dashboard.
+
+The widget shows:
+
+- **Top:** the recommended route with both totals, and when to leave.
+- **Middle:** the next 3 departures with delays (amber +1–2 min, red ≥ +3 min).
+- **Bottom:** the worst line this week.
+
+The last good response is cached. If the server is asleep or the phone is offline, the widget shows that cache with an `offline · HH:MM` stamp and drops departures that have already left.
+Small widgets show 2 departures.
+
+## Android widget
+
+`android-widget/src/main` is a complete source set:
+
+- the provider
+- the layout
+- `widget_info.xml`
+- strings and drawable
+- the manifest
+
+It uses only framework APIs (`HttpURLConnection`, `ExecutorService`, `org.json`), so it needs no dependencies.
+
+1. In Android Studio, create a new project with the **No Activity** template.
+   Choose Java, package `at.spengergasse.widget` and Minimum SDK 26.
+2. Copy `android-widget/src/main/*` over `app/src/main/`, replacing `AndroidManifest.xml`.
+3. `api_url` in `res/values/strings.xml` points at the live server. Change it if you deploy your own.
+4. Run the app on your phone, then add the *Schulweg-Roulette* widget from the home-screen widget picker.
+
+To add the widget to an existing app instead:
+
+- copy the provider class and the `res/` files
+- merge the `INTERNET` permission and the `<receiver>` block into your manifest
+- adjust the package name
+
+Behaviour:
+
+- Tap the widget to refresh it.
+- Android refreshes it on its own every 30 min, the platform minimum.
+- Offline, it falls back to the last cached response, the same way the iOS widget does.
+- For a local `http://` backend during development, add `android:usesCleartextTraffic="true"` to `<application>`.
+
+## Data
+
+Realtime data: [Wiener Linien OGD](https://www.data.gv.at/katalog/dataset/wiener-linien-echtzeitdaten-via-datendrehscheibe-wien) (CC BY 4.0).
+S-Bahn and regional trains: ÖBB.
+The average delay counts delayed trips only. A trip is logged once per stop, and only its highest observed delay is kept.
+Delays are logged for every tracked line, school-area lines and trains included.

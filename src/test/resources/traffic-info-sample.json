@@ -1,0 +1,28 @@
+{
+  "data": {
+    "trafficInfos": [
+      {
+        "name": "I20261208-0024-F01",
+        "title": "40: Falschparker",
+        "description": "Linie 40: Nach einer Fahrtbehinderung kommt es zu unterschiedlichen Intervallen.",
+        "relatedLines": ["40"],
+        "time": { "start": "2026-12-08T20:53:00.000+0100", "resume": "2026-12-08T21:14:00.000+0100" }
+      },
+      {
+        "name": "I20261209-0003",
+        "title": "U6: Polizeieinsatz",
+        "description": "Die U6 fährt nur zwischen Floridsdorf und Westbahnhof.",
+        "relatedLines": ["U6"],
+        "time": { "start": "2026-12-09T07:02:00.000+0100" }
+      },
+      {
+        "name": "I20261101-0001",
+        "title": "6, 18: Gleisbauarbeiten",
+        "description": "Linie 6 und 18: Umleitung bis 30.11.",
+        "relatedLines": ["6", "18"],
+        "time": { "start": "2026-11-01T04:00:00.000+0100", "end": "2026-11-30T23:59:00.000+0100" }
+      }
+    ]
+  },
+  "message": { "value": "OK", "messageCode": 1 }
+}

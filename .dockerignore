@@ -1,0 +1,9 @@
+target
+.git
+.idea
+*.iml
+ios-widget
+android-widget
+README.md
+.env
+.neon

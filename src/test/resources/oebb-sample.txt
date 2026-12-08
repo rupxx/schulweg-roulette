@@ -1,0 +1,15 @@
+journeysObj = {
+"headTexts":["Zeit","Fahrt","Nach","Steig","Abfahrten","Aktuell","Ankunft"],
+"stationName":"Wien Matzleinsdorfer Platz Bahnhst",
+"stationEvaId":"1290501",
+"boardType":"dep",
+"rtInfo":true,
+"journey":[
+{"id":"148017811","ti":"20:05","da":"08.12.2026","pr":"S 80","st":"Wr.Neustadt Hbf","lastStop":"Wr.Neustadt Hbf","ati":"21:16","tr":"1","trChg":false,"rt":{"status":null,"dlm":"3","dlt":"20:08","dld":"08.12.2026"},"rta":false}
+,{"id":"148822813","ti":"20:09","da":"08.12.2026","pr":"S 1","st":"Wien Hbf","lastStop":"Wien Hbf (Bahnsteige 1-2)","ati":"20:11","tr":"2","trChg":false,"rt":false,"rta":false}
+,{"id":"148729814","ti":"20:19","da":"08.12.2026","pr":"S 1","st":"Wien Liesing","lastStop":"Wien Liesing Bahnhof","ati":"20:32","tr":"1","trChg":false,"rt":{"status":"Ausfall","dlm":null,"dlt":null,"dld":null},"rta":false}
+,{"id":"148018811","ti":"20:35","da":"08.12.2026","pr":"S 80","st":"<b>M&#246;dling</b>","lastStop":"M&#246;dling Bahnhof","ati":"20:55","tr":"1","trChg":false,"rt":false,"rta":false}
+,{"id":"147483810","ti":"23:58","da":"08.12.2026","pr":"CJX 9","st":"Wien Hbf","lastStop":"Wien Hbf (Bahnsteige 1-2)","ati":"00:02","tr":"2","trChg":false,"rt":{"status":null,"dlm":"4","dlt":"00:02","dld":"09.12.2026"},"rta":false}
+],
+"maxJ":5
+}

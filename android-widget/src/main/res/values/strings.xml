@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Your deployed backend, no trailing slash -->
+    <string name="api_url" translatable="false">https://schulweg-roulette.onrender.com</string>
+
+    <string name="widget_title" translatable="false">SCHULWEG-ROULETTE</string>
+    <string name="widget_label">Schulweg-Roulette</string>
+    <string name="widget_description">Fastest route to HTL Spengergasse, next departures and the week\'s worst line. Tap to refresh.</string>
+    <string name="loading">loading…</string>
+</resources>
