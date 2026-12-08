@@ -4,6 +4,8 @@ Every morning the same question: U6 from Michelbeuern or 40/41 to Währinger Str
 
 **Live:** https://schulweg-roulette.onrender.com
 
+Add `?demo` to the address (https://schulweg-roulette.onrender.com/?demo) to see the on-time check and a disruption with sample data. Normally they only show up on school mornings before 08:00 and while something is actually disrupted.
+
 What it does:
 
 - plans my way to school (Währing → HTL Spengergasse) with the real departures, leg by leg, and picks the faster route

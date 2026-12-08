@@ -426,11 +426,39 @@ function setStatus(ok) {
     : `<span class="dot"></span>Offline · last data <span class="num">${stamp}</span>`;
 }
 
+// ?demo fills in sample data for the features that only show up sometimes
+// (the on-time check before 08:00 on school days, disruptions when something happens)
+const DEMO = new URLSearchParams(location.search).has("demo");
+
+function addDemoData(d) {
+  const hm = date => date.toLocaleTimeString("de-AT", { hour: "2-digit", minute: "2-digit" });
+  const now = new Date();
+  const r = d.recommendedRoute;
+  if (!r.onTime) {
+    const leaveBy = new Date(now.getTime() + ((r.leaveInMinutes ?? 0) + 5) * 60_000);
+    // pretend school starts 5 min after the real arrival so the numbers fit together
+    const [h, m] = (r.arrivalTime ?? "07:55").split(":").map(Number);
+    const start = new Date(2000, 0, 1, h, m + 5);
+    r.onTime = { schoolStart: hm(start), makesIt: true, spareMinutes: 5, latestLeaveInMinutes: (r.leaveInMinutes ?? 0) + 5, latestLeaveTime: hm(leaveBy) };
+  }
+  if (!d.disruptions?.length) {
+    const since = new Date(now.getTime() - 12 * 60_000);
+    d.disruptions = [{
+      title: "U6: Fahrtbehinderung",
+      description: "Wegen eines Rettungseinsatzes kommt es auf der Linie U6 zu unregelmäßigen Intervallen. (Demo)",
+      lines: ["U6"],
+      since: `${since.toISOString().slice(0, 10)}T${hm(since)}:00`
+    }];
+  }
+  r.warnings = ["Demo mode: on-time check and disruption are sample data", ...r.warnings];
+}
+
 async function load() {
   try {
     const res = await fetch("/api/summary", { cache: "no-store" });
     if (!res.ok) throw new Error(res.status);
     data = await res.json();
+    if (DEMO) addDemoData(data);
     fetchedAt = Date.now();
     renderNotices(data.disruptions);
     renderDecision(data.recommendedRoute);
