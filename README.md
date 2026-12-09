@@ -20,6 +20,7 @@ Planned:
 - no on-time check in the school holidays (right now it only skips weekends)
 - a green "no disruptions" line when all my lines run normally, so you can tell "nothing's wrong" apart from "couldn't check"
 - a status line instead of an empty box when there's nothing to check: when the next on-time check is, or that it's the weekend or the holidays
+- the way home: from 08:00, when being on time no longer matters, until 06:00 the next morning the dashboard plans the trip home instead. It checks every connection, shows when I'd be home and how long it takes, and compares my routes home: U6 to Michelbeuern, U6 to Währinger Straße and the 40/41/42, and the U4 to Spittelau that I sometimes take with friends
 
 ![Dashboard](docs/dashboard.png)
 
