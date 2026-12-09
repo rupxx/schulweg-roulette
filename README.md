@@ -33,6 +33,36 @@ Planned:
 └── android-widget/              AppWidgetProvider + resources
 ```
 
+## Features
+
+### Route planner
+
+Checks both ways to school leg by leg against the live departures and picks the one that gets me there first: U6 from Michelbeuern, or 40/41 to Währinger Straße and the U6 from there. It shows each step with its clock time, when to leave and when I'd arrive, and warns about delays of +2 min or more on the way. Details in [Route model](#route-model).
+
+### Will I make it by 08:00?
+
+On school mornings before 08:00 the dashboard says whether the recommended connection gets me to school on time, how many minutes I have to spare and the latest time I can still leave. Green when there's time, amber with less than 3 minutes to spare, red when I'd be late. The school start is a setting (`TRANSIT_SCHOOL_START`).
+
+### Disruptions
+
+Wiener Linien service notices ("Störungen") for my lines (U6, 40, 41, 6, 18, 1, 59A) appear at the top of the dashboard. Click one to read the full text. They're fetched at most once a minute. The lines are a setting (`TRANSIT_DISRUPTION_LINES`).
+
+### Around HTL Spengergasse
+
+A station display for every stop near school, including the S-Bahn at Matzleinsdorfer Platz: the next departures per line and direction for the coming hour, filterable by bus, tram and train. The stops are listed in [Tracked stops](#tracked-stops).
+
+### Worst line of the week
+
+On school days the app checks every tracked line every 3 minutes and logs each trip that's at least a minute late. The dashboard ranks the lines by their average delay over the last 7 days, with a chart, the number of delayed trips and the worst single delay. Records older than 30 days are deleted.
+
+### School holidays
+
+The Viennese school holidays are set as date ranges (`TRANSIT_SCHOOL_HOLIDAYS`). On those days, like on weekends, no delays are logged, so the leaderboard only counts real school days and the database can sleep.
+
+### Widgets
+
+iPhone (Scriptable) and Android home-screen widgets with the recommended route, the next departures and the worst line of the week. They keep working offline with the last data. Setup in [iOS widget](#ios-widget-scriptable) and [Android widget](#android-widget).
+
 ## Tracked stops
 
 Stop IDs are RBL numbers from the Wiener Linien OGD stop list. They were checked against the live monitor API.
