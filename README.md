@@ -260,18 +260,14 @@ Koyeb works the same way, but its free plan may ask for a credit card.
 
 ### Keep-alive (cron-job.org)
 
-Free instances go to sleep when nobody visits: Render after 15 minutes, Koyeb after an hour. A sleeping instance also stops the delay collector. So keep it awake only while the collector runs, Mon–Fri 06:00–19:00. That's about 290 hours a month. The rest of the time the app sleeps.
+Free instances go to sleep when nobody visits: Render after 15 minutes, Koyeb after an hour. Waking up takes about a minute, and a sleeping instance also stops the delay collector. So a ping keeps it awake around the clock, which also covers the way home in the evening and on weekends.
+
+That's still free: Render's free plan has 750 instance hours per month and a month has at most 744, as long as this is the only free service in the Render workspace. The database isn't affected, because `/api/health` doesn't touch it. Neon still scales to zero at night and on weekends.
 
 1. Create a free account on [cron-job.org](https://cron-job.org).
 2. Add a cron job with URL `https://<your-app>/api/health`.
-3. Under schedule, choose **custom**:
-   - Days of week: **Monday–Friday**
-   - Hours: **6–18**
-   - Minutes: **every 10 minutes** (0, 10, 20, 30, 40, 50)
-   - Time zone: **Europe/Vienna**
-4. Optionally, turn on failure notifications so you hear about outages.
-
-Waking from sleep takes about a minute, so the first dashboard visit outside these hours is slow. After that it's fast again.
+3. Schedule: **every 10 minutes**, all day, every day (crontab `*/10 * * * *`).
+4. Optionally, turn on failure notifications so you hear about outages. cron-job.org switches a job off after too many failures in a row, so check now and then that it's still enabled.
 
 ## iOS widget (Scriptable)
 
