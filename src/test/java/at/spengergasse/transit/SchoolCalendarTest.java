@@ -25,4 +25,12 @@ class SchoolCalendarTest {
         assertThat(calendar.isSchoolDay(LocalDate.of(2027, 1, 7))).isTrue();
         assertThat(calendar.isSchoolDay(LocalDate.of(2027, 5, 17))).isFalse();   // single day
     }
+
+    @Test
+    void knowsWhenTheHolidaysEndAndSchoolStartsAgain() {
+        assertThat(calendar.holidayEnd(LocalDate.of(2026, 12, 28))).contains(LocalDate.of(2027, 1, 6));
+        assertThat(calendar.holidayEnd(LocalDate.of(2026, 12, 9))).isEmpty();
+        assertThat(calendar.nextSchoolDay(LocalDate.of(2026, 12, 28))).isEqualTo(LocalDate.of(2027, 1, 7));
+        assertThat(calendar.nextSchoolDay(LocalDate.of(2026, 12, 11))).isEqualTo(LocalDate.of(2026, 12, 14));  // Friday -> Monday
+    }
 }
