@@ -1,0 +1,223 @@
+package at.spengergasse.transit;
+
+import at.spengergasse.transit.CommutePlanner.Step;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import java.time.LocalTime;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/**
+ * HTL Spengergasse → Währing after school, planned leg by leg on the live departures like the way there.
+ * From school start until early next morning the dashboard shows this instead of the on-time check.
+ *
+ * Route A: 59A Reinprechtsdorfer Str. → 6/18 at Arbeitergasse (or walk to Matzleinsdorfer Platz) → U6 Gumpendorfer Str. → Michelbeuern → walk
+ * Route B: the same up to the U6, on to Währinger Str. → 40/41 to Martinstraße or 42 to Johann-Nepomuk-Vogl-Platz → walk
+ */
+@Component
+public class HomePlanner {
+
+    // Stop IDs (RBL), each in the direction home
+    static final int REINPRECHTSDORFER_59A = 1687;
+    static final int ARBEITERGASSE_TRAM = 428;
+    static final int MATZLEINSDORF_TRAM_6 = 426;
+    static final int MATZLEINSDORF_TRAM_18 = 851;
+    static final int GUMPENDORFER_STRASSE_U6 = 4618;
+    static final int WAEHRINGER_STRASSE_TRAM_40_41 = 189;
+    static final int WAEHRINGER_STRASSE_TRAM_42 = 1336;
+
+    // Scheduled ride times, measured from the Wiener Linien timetable (GTFS) and rounded up
+    static final int BUS_REINPRECHTSDORFER_TO_ARBEITERGASSE = 4;
+    static final int TRAM_ARBEITERGASSE_TO_GUMPENDORFER = 4;
+    static final int TRAM_MATZLEINSDORF_TO_GUMPENDORFER = 8;
+    static final int U6_GUMPENDORFER_TO_MICHELBEUERN = 9;
+    static final int U6_GUMPENDORFER_TO_WAEHRINGER = 11;
+    static final int TRAM_WAEHRINGER_TO_MARTINSTRASSE = 3;
+    static final int TRAM_WAEHRINGER_TO_VOGL_PLATZ = 4;     // the 42 ends there, not at Martinstraße
+
+    // Getting from one platform to the next
+    static final int CHANGE_AT_ARBEITERGASSE = 2;   // across the Gürtel
+    static final int CHANGE_AT_GUMPENDORFER = 2;
+    static final int CHANGE_AT_WAEHRINGER = 3;
+
+    static final int WARN_FROM_MINUTES = 2;
+
+    private static final Set<String> BUS_59A = Set.of("59A");
+    private static final Set<String> TRAMS_ON_GUERTEL = Set.of("6", "18");
+    private static final Set<String> U6 = Set.of("U6");
+    private static final Set<String> TRAMS_HOME = Set.of("40", "41", "42");
+    private static final Set<Integer> MATZLEINSDORF = Set.of(MATZLEINSDORF_TRAM_6, MATZLEINSDORF_TRAM_18);
+    private static final Set<Integer> WAEHRINGER_STRASSE_TRAMS = Set.of(WAEHRINGER_STRASSE_TRAM_40_41, WAEHRINGER_STRASSE_TRAM_42);
+    private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
+
+    /**
+     * {@code minutes}: from now until I'm home, waiting at school included. {@code travelMinutes}: from leaving school.
+     * {@code untilTime}: when the dashboard goes back to the way to school.
+     */
+    public record WayHome(
+            String recommended,
+            Integer leaveInMinutes,
+            String leaveTime,
+            String arrivalTime,
+            Integer minutes,
+            Integer travelMinutes,
+            List<Step> steps,
+            List<RouteOption> routes,
+            List<String> warnings,
+            String untilTime) {
+    }
+
+    /** One of my routes home with its first connection; {@code minutes} from now. */
+    public record RouteOption(String name, String via, Integer minutes, String arrivalTime) {
+    }
+
+    private record Partial(List<Departure> legs, int walkToFirstStop, int readyAt) {
+    }
+
+    private record Plan(String route, List<Departure> legs, int walkToFirstStop, boolean toMichelbeuern, int total) {
+
+        String via() {
+            String lines = legs.stream().map(Departure::line).collect(Collectors.joining(" → "));
+            return toMichelbeuern ? lines + " to Michelbeuern" : lines;
+        }
+
+        int leaveIn() {
+            return legs.getFirst().countdown() - walkToFirstStop;
+        }
+    }
+
+    private final int walkTo59A;
+    private final int walkToMatzleinsdorf;
+    private final int walkFromMichelbeuern;
+    private final int walkFromMartinstrasse;
+    private final int walkFromVoglPlatz;
+    private final LocalTime schoolStart;
+    private final LocalTime homeUntil;
+
+    public HomePlanner(@Value("${transit.walk.reinprechtsdorfer-to-school}") int walkTo59A,
+                       @Value("${transit.walk.matzleinsdorf-to-school}") int walkToMatzleinsdorf,
+                       @Value("${transit.walk.home-to-michelbeuern}") int walkFromMichelbeuern,
+                       @Value("${transit.walk.home-to-martinstrasse}") int walkFromMartinstrasse,
+                       @Value("${transit.walk.home-to-vogl-platz}") int walkFromVoglPlatz,
+                       @Value("${transit.school-start}") LocalTime schoolStart,
+                       @Value("${transit.home-mode-until}") LocalTime homeUntil) {
+        this.walkTo59A = walkTo59A;
+        this.walkToMatzleinsdorf = walkToMatzleinsdorf;
+        this.walkFromMichelbeuern = walkFromMichelbeuern;
+        this.walkFromMartinstrasse = walkFromMartinstrasse;
+        this.walkFromVoglPlatz = walkFromVoglPlatz;
+        this.schoolStart = schoolStart;
+        this.homeUntil = homeUntil;
+    }
+
+    /** From school start until {@code transit.home-mode-until} the next morning it's about getting home. */
+    public boolean isHomeTime(LocalTime time) {
+        return !time.isBefore(schoolStart) || time.isBefore(homeUntil);
+    }
+
+    /** {@code null} in the morning, when the dashboard is about getting to school. */
+    public WayHome plan(ZonedDateTime now, List<Departure> live) {
+        if (!isHomeTime(now.toLocalTime())) {
+            return null;
+        }
+        Optional<Plan> routeA = routeA(live, 0);
+        Optional<Plan> routeB = routeB(live, 0);
+        Optional<Plan> best = fastest(routeA, routeB);
+
+        List<String> warnings = new ArrayList<>();
+        if (best.isEmpty()) {
+            warnings.add("No connection home in the live feed");
+        }
+        best.ifPresent(p -> p.legs().stream()
+                .filter(d -> d.delayMinutes() >= WARN_FROM_MINUTES)
+                .forEach(d -> warnings.add(d.line() + " at " + d.stop() + " +" + d.delayMinutes() + " min late")));
+
+        return new WayHome(
+                best.map(p -> p.via() + " (~" + p.total() + " min)").orElse("No connection home in the live feed right now"),
+                best.map(Plan::leaveIn).orElse(null),
+                best.map(p -> clock(now, p.leaveIn())).orElse(null),
+                best.map(p -> clock(now, p.total())).orElse(null),
+                best.map(Plan::total).orElse(null),
+                best.map(p -> p.total() - p.leaveIn()).orElse(null),
+                best.map(p -> p.legs().stream()
+                        .map(d -> new Step(d.line(), d.towards(), d.stop(), d.countdown(), clock(now, d.countdown()), d.delayMinutes()))
+                        .toList()).orElse(List.of()),
+                List.of(option("U6 Michelbeuern", now, routeA),
+                        option("U6 → 40/41/42", now, routeB)),
+                warnings,
+                homeUntil.format(HH_MM));
+    }
+
+    private static RouteOption option(String name, ZonedDateTime now, Optional<Plan> plan) {
+        return new RouteOption(name, plan.map(Plan::via).orElse(null), plan.map(Plan::total).orElse(null),
+                plan.map(p -> clock(now, p.total())).orElse(null));
+    }
+
+    /** {@code wait}: leave school at least this many minutes from now. */
+    private Optional<Plan> routeA(List<Departure> live, int wait) {
+        return toGumpendorfer(live, wait).flatMap(p -> next(live, Set.of(GUMPENDORFER_STRASSE_U6), U6, p.readyAt())
+                .map(u6 -> new Plan("U6 Michelbeuern", append(p.legs(), u6), p.walkToFirstStop(), true,
+                        u6.countdown() + U6_GUMPENDORFER_TO_MICHELBEUERN + walkFromMichelbeuern)));
+    }
+
+    private Optional<Plan> routeB(List<Departure> live, int wait) {
+        return toGumpendorfer(live, wait).flatMap(p -> next(live, Set.of(GUMPENDORFER_STRASSE_U6), U6, p.readyAt())
+                .flatMap(u6 -> next(live, WAEHRINGER_STRASSE_TRAMS, TRAMS_HOME,
+                        u6.countdown() + U6_GUMPENDORFER_TO_WAEHRINGER + CHANGE_AT_WAEHRINGER)
+                        .map(tram -> new Plan("U6 → 40/41/42", append(append(p.legs(), u6), tram), p.walkToFirstStop(), false,
+                                tram.countdown() + homeFromWaehringer(tram)))));
+    }
+
+    /** From the tram at Währinger Str. until I'm home: 40/41 to Martinstraße, the 42 to Johann-Nepomuk-Vogl-Platz. */
+    private int homeFromWaehringer(Departure tram) {
+        return "42".equals(tram.line())
+                ? walkFromVoglPlatz + TRAM_WAEHRINGER_TO_VOGL_PLATZ
+                : walkFromMartinstrasse + TRAM_WAEHRINGER_TO_MARTINSTRASSE;
+    }
+
+    /** School → U6 platform at Gumpendorfer Str.: 59A and a tram from Arbeitergasse, or walk to Matzleinsdorfer Platz for the tram. */
+    private Optional<Partial> toGumpendorfer(List<Departure> live, int wait) {
+        Optional<Partial> viaBus = next(live, Set.of(REINPRECHTSDORFER_59A), BUS_59A, walkTo59A + wait)
+                .flatMap(bus -> next(live, Set.of(ARBEITERGASSE_TRAM), TRAMS_ON_GUERTEL,
+                        bus.countdown() + BUS_REINPRECHTSDORFER_TO_ARBEITERGASSE + CHANGE_AT_ARBEITERGASSE)
+                        .map(tram -> new Partial(List.of(bus, tram), walkTo59A,
+                                tram.countdown() + TRAM_ARBEITERGASSE_TO_GUMPENDORFER + CHANGE_AT_GUMPENDORFER)));
+        Optional<Partial> viaMatzleinsdorf = next(live, MATZLEINSDORF, TRAMS_ON_GUERTEL, walkToMatzleinsdorf + wait)
+                .map(tram -> new Partial(List.of(tram), walkToMatzleinsdorf,
+                        tram.countdown() + TRAM_MATZLEINSDORF_TO_GUMPENDORFER + CHANGE_AT_GUMPENDORFER));
+        // on a tie the 59A wins, like on the way to school
+        return viaBus.isPresent() && (viaMatzleinsdorf.isEmpty() || viaBus.get().readyAt() <= viaMatzleinsdorf.get().readyAt())
+                ? viaBus : viaMatzleinsdorf;
+    }
+
+    /** Fastest plan; on a tie the earlier route in the list wins. */
+    @SafeVarargs
+    private static Optional<Plan> fastest(Optional<Plan>... plans) {
+        return Arrays.stream(plans).flatMap(Optional::stream).min(Comparator.comparingInt(Plan::total));
+    }
+
+    /** First departure at one of the stops that leaves no earlier than {@code readyAt} minutes from now. */
+    private static Optional<Departure> next(List<Departure> live, Set<Integer> stopIds, Set<String> lines, int readyAt) {
+        return live.stream()
+                .filter(d -> stopIds.contains(d.stopId()) && lines.contains(d.line()) && d.countdown() >= readyAt)
+                .min(Comparator.comparingInt(Departure::countdown));
+    }
+
+    private static List<Departure> append(List<Departure> legs, Departure next) {
+        List<Departure> copy = new ArrayList<>(legs);
+        copy.add(next);
+        return List.copyOf(copy);
+    }
+
+    private static String clock(ZonedDateTime now, int minutes) {
+        return now.plusMinutes(minutes).format(HH_MM);
+    }
+}
