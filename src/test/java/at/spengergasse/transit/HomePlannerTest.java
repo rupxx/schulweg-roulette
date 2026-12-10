@@ -1,0 +1,104 @@
+package at.spengergasse.transit;
+
+import at.spengergasse.transit.HomePlanner.WayHome;
+import org.junit.jupiter.api.Test;
+
+import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.List;
+
+import static at.spengergasse.transit.HomePlanner.ARBEITERGASSE_TRAM;
+import static at.spengergasse.transit.HomePlanner.GUMPENDORFER_STRASSE_U6;
+import static at.spengergasse.transit.HomePlanner.MATZLEINSDORF_TRAM_18;
+import static at.spengergasse.transit.HomePlanner.REINPRECHTSDORFER_59A;
+import static at.spengergasse.transit.HomePlanner.WAEHRINGER_STRASSE_TRAM_40_41;
+import static at.spengergasse.transit.HomePlanner.WAEHRINGER_STRASSE_TRAM_42;
+import static org.assertj.core.api.Assertions.assertThat;
+
+class HomePlannerTest {
+
+    // walks: 6 min to the 59A, 10 to Matzleinsdorfer Platz, 9 from Michelbeuern, 3 from Martinstraße, 2 from Johann-Nepomuk-Vogl-Platz
+    private final HomePlanner planner = new HomePlanner(6, 10, 9, 3, 2, LocalTime.of(8, 0), LocalTime.of(6, 0));
+
+    private static final ZonedDateTime AFTER_SCHOOL = ZonedDateTime.of(2026, 12, 9, 15, 0, 0, 0, ZoneId.of("Europe/Vienna"));
+
+    private static Departure dep(String line, int stopId, int countdown) {
+        return dep(line, stopId, countdown, 0);
+    }
+
+    private static Departure dep(String line, int stopId, int countdown, int delay) {
+        return new Departure(line, "towards", "stop " + stopId, stopId, countdown, delay, OffsetDateTime.now());
+    }
+
+    @Test
+    void wayHomeOnlyBetweenSchoolStartAndSixInTheMorning() {
+        assertThat(planner.isHomeTime(LocalTime.of(5, 59))).isTrue();
+        assertThat(planner.isHomeTime(LocalTime.of(6, 0))).isFalse();
+        assertThat(planner.isHomeTime(LocalTime.of(7, 59))).isFalse();
+        assertThat(planner.isHomeTime(LocalTime.of(8, 0))).isTrue();
+        assertThat(planner.isHomeTime(LocalTime.of(23, 30))).isTrue();
+
+        assertThat(planner.plan(AFTER_SCHOOL.withHour(7), List.of())).isNull();
+        assertThat(planner.plan(AFTER_SCHOOL, List.of()).recommended()).isEqualTo("No connection home in the live feed right now");
+    }
+
+    @Test
+    void routeATakesTheBusTramAndU6ToMichelbeuern() {
+        WayHome home = planner.plan(AFTER_SCHOOL, List.of(
+                dep("59A", REINPRECHTSDORFER_59A, 5),        // can't make it, 6 min walk
+                dep("59A", REINPRECHTSDORFER_59A, 7),
+                dep("6", ARBEITERGASSE_TRAM, 12),            // bus arrives at 11, change takes 2
+                dep("18", ARBEITERGASSE_TRAM, 13),
+                dep("U6", GUMPENDORFER_STRASSE_U6, 20)));    // tram arrives at 17, change takes 2
+
+        assertThat(home.recommended()).isEqualTo("59A → 18 → U6 to Michelbeuern (~38 min)");
+        assertThat(home.leaveInMinutes()).isEqualTo(1);
+        assertThat(home.leaveTime()).isEqualTo("15:01");
+        assertThat(home.arrivalTime()).isEqualTo("15:38");
+        assertThat(home.minutes()).isEqualTo(38);
+        assertThat(home.travelMinutes()).isEqualTo(37);
+        assertThat(home.steps()).extracting(CommutePlanner.Step::time).containsExactly("15:07", "15:13", "15:20");
+        assertThat(home.routes()).extracting(HomePlanner.RouteOption::minutes).containsExactly(38, null);
+        assertThat(home.untilTime()).isEqualTo("06:00");
+    }
+
+    @Test
+    void walkingToMatzleinsdorferPlatzWinsWhenTheBusIsFarOff() {
+        WayHome home = planner.plan(AFTER_SCHOOL, List.of(
+                dep("59A", REINPRECHTSDORFER_59A, 15),
+                dep("6", ARBEITERGASSE_TRAM, 22),
+                dep("18", MATZLEINSDORF_TRAM_18, 11),        // at Gumpendorfer Str. at 19, U6 platform at 21
+                dep("U6", GUMPENDORFER_STRASSE_U6, 22),
+                dep("U6", GUMPENDORFER_STRASSE_U6, 30)));
+
+        assertThat(home.recommended()).isEqualTo("18 → U6 to Michelbeuern (~40 min)");
+        assertThat(home.leaveInMinutes()).isEqualTo(1);
+    }
+
+    @Test
+    void routeBChangesToTheTramAtWaehringerStrasse() {
+        WayHome home = planner.plan(AFTER_SCHOOL, List.of(
+                dep("59A", REINPRECHTSDORFER_59A, 7),
+                dep("6", ARBEITERGASSE_TRAM, 13),
+                dep("U6", GUMPENDORFER_STRASSE_U6, 20),      // Michelbeuern 29 + 9 walk = 38
+                dep("41", WAEHRINGER_STRASSE_TRAM_40_41, 33), // too early, U6 is there at 31 + 3 to change
+                dep("42", WAEHRINGER_STRASSE_TRAM_42, 34)));  // Johann-Nepomuk-Vogl-Platz 38 + 2 walk = 40
+
+        assertThat(home.routes()).extracting(HomePlanner.RouteOption::via)
+                .containsExactly("59A → 6 → U6 to Michelbeuern", "59A → 6 → U6 → 42");
+        assertThat(home.routes()).extracting(HomePlanner.RouteOption::minutes).containsExactly(38, 40);
+        assertThat(home.recommended()).startsWith("59A → 6 → U6 to Michelbeuern");
+    }
+
+    @Test
+    void warnsAboutDelaysOnTheWayHome() {
+        WayHome home = planner.plan(AFTER_SCHOOL, List.of(
+                dep("59A", REINPRECHTSDORFER_59A, 7, 3),
+                dep("6", ARBEITERGASSE_TRAM, 13),
+                dep("U6", GUMPENDORFER_STRASSE_U6, 20, 1)));
+
+        assertThat(home.warnings()).containsExactly("59A at stop 1687 +3 min late");
+    }
+}
