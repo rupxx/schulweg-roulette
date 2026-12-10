@@ -271,7 +271,7 @@ function renderDecision(r) {
   $("pick").textContent = r.recommended;
   $("leave").innerHTML = r.leaveInMinutes == null ? "" :
     (r.leaveInMinutes <= 0 ? "<strong>Leave now</strong>" : `Leave in <strong class="num">${r.leaveInMinutes} min</strong>`) +
-    (r.arrivalTime ? ` · arrive <strong class="num">${esc(r.arrivalTime)}</strong>` : "");
+    (r.arrivalTime ? ` · arrive at school <strong class="num">${esc(r.arrivalTime)}</strong>` : "");
 
   const t = r.onTime;
   $("ontime").className = "ontime" + (t ? (!t.makesIt ? " late" : t.spareMinutes < 3 ? " tight" : " ok") : "");
