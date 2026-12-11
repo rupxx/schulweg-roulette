@@ -11,9 +11,12 @@ import java.util.List;
 
 import static at.spengergasse.transit.HomePlanner.ARBEITERGASSE_TRAM;
 import static at.spengergasse.transit.HomePlanner.GUMPENDORFER_STRASSE_U6;
+import static at.spengergasse.transit.HomePlanner.MATZLEINSDORF_TRAM_1;
 import static at.spengergasse.transit.HomePlanner.MATZLEINSDORF_TRAM_18;
+import static at.spengergasse.transit.HomePlanner.MATZLEINSDORF_TRAM_6;
 import static at.spengergasse.transit.HomePlanner.PILGRAMGASSE_U4;
 import static at.spengergasse.transit.HomePlanner.REINPRECHTSDORFER_59A;
+import static at.spengergasse.transit.HomePlanner.SCHOTTENTOR_TRAM;
 import static at.spengergasse.transit.HomePlanner.SPITTELAU_U6;
 import static at.spengergasse.transit.HomePlanner.WAEHRINGER_STRASSE_TRAM_40_41;
 import static at.spengergasse.transit.HomePlanner.WAEHRINGER_STRASSE_TRAM_42;
@@ -110,6 +113,23 @@ class HomePlannerTest {
                 dep("U6", SPITTELAU_U6, 28),
                 dep("40", WAEHRINGER_STRASSE_TRAM_40_41, 40)));
         assertThat(noTram.recommended()).isEqualTo("U4 → U6 to Michelbeuern (~42 min)");
+    }
+
+    @Test
+    void routeDTakesTheOneToSchottentorAndTheTramFromThere() {
+        WayHome home = planner.plan(AFTER_SCHOOL, List.of(
+                dep("1", MATZLEINSDORF_TRAM_1, 12),          // Schottentor at 33, tram platform at 36
+                dep("40", SCHOTTENTOR_TRAM, 35),             // too early
+                dep("42", SCHOTTENTOR_TRAM, 37)));           // Johann-Nepomuk-Vogl-Platz 48 + 2 walk = 50
+
+        assertThat(home.recommended()).isEqualTo("1 → 42 (~50 min)");
+        assertThat(home.routes().get(3).name()).isEqualTo("1 → 40/41/42");
+        assertThat(home.leaveInMinutes()).isEqualTo(2);
+
+        WayHome with41 = planner.plan(AFTER_SCHOOL, List.of(
+                dep("1", MATZLEINSDORF_TRAM_6, 12),          // the 1 also stops where the 6 does
+                dep("41", SCHOTTENTOR_TRAM, 36)));           // Martinstraße 46 + 3 walk = 49
+        assertThat(with41.recommended()).isEqualTo("1 → 41 (~49 min)");
     }
 
     @Test
