@@ -12,15 +12,17 @@ import java.util.List;
 import static at.spengergasse.transit.HomePlanner.ARBEITERGASSE_TRAM;
 import static at.spengergasse.transit.HomePlanner.GUMPENDORFER_STRASSE_U6;
 import static at.spengergasse.transit.HomePlanner.MATZLEINSDORF_TRAM_18;
+import static at.spengergasse.transit.HomePlanner.PILGRAMGASSE_U4;
 import static at.spengergasse.transit.HomePlanner.REINPRECHTSDORFER_59A;
+import static at.spengergasse.transit.HomePlanner.SPITTELAU_U6;
 import static at.spengergasse.transit.HomePlanner.WAEHRINGER_STRASSE_TRAM_40_41;
 import static at.spengergasse.transit.HomePlanner.WAEHRINGER_STRASSE_TRAM_42;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class HomePlannerTest {
 
-    // walks: 6 min to the 59A, 10 to Matzleinsdorfer Platz, 9 from Michelbeuern, 3 from Martinstraße, 2 from Johann-Nepomuk-Vogl-Platz
-    private final HomePlanner planner = new HomePlanner(6, 10, 9, 3, 2, LocalTime.of(8, 0), LocalTime.of(6, 0));
+    // walks: 6 min to the 59A, 10 to Matzleinsdorfer Platz, 10 to Pilgramgasse, 9 from Michelbeuern, 3 from Martinstraße, 2 from Johann-Nepomuk-Vogl-Platz
+    private final HomePlanner planner = new HomePlanner(6, 10, 10, 9, 3, 2, LocalTime.of(8, 0), LocalTime.of(6, 0));
 
     private static final ZonedDateTime AFTER_SCHOOL = ZonedDateTime.of(2026, 12, 9, 15, 0, 0, 0, ZoneId.of("Europe/Vienna"));
 
@@ -60,7 +62,7 @@ class HomePlannerTest {
         assertThat(home.minutes()).isEqualTo(38);
         assertThat(home.travelMinutes()).isEqualTo(37);
         assertThat(home.steps()).extracting(CommutePlanner.Step::time).containsExactly("15:07", "15:13", "15:20");
-        assertThat(home.routes()).extracting(HomePlanner.RouteOption::minutes).containsExactly(38, null);
+        assertThat(home.routes()).extracting(HomePlanner.RouteOption::minutes).containsExactly(38, null, null);
         assertThat(home.untilTime()).isEqualTo("06:00");
     }
 
@@ -87,9 +89,27 @@ class HomePlannerTest {
                 dep("42", WAEHRINGER_STRASSE_TRAM_42, 34)));  // Johann-Nepomuk-Vogl-Platz 38 + 2 walk = 40
 
         assertThat(home.routes()).extracting(HomePlanner.RouteOption::via)
-                .containsExactly("59A → 6 → U6 to Michelbeuern", "59A → 6 → U6 → 42");
-        assertThat(home.routes()).extracting(HomePlanner.RouteOption::minutes).containsExactly(38, 40);
+                .containsExactly("59A → 6 → U6 to Michelbeuern", "59A → 6 → U6 → 42", null);
+        assertThat(home.routes()).extracting(HomePlanner.RouteOption::minutes).containsExactly(38, 40, null);
         assertThat(home.recommended()).startsWith("59A → 6 → U6 to Michelbeuern");
+    }
+
+    @Test
+    void routeCWithFriendsGoesViaSpittelauAndTakesTheTramWhenThatIsFaster() {
+        WayHome home = planner.plan(AFTER_SCHOOL, List.of(
+                dep("U4", PILGRAMGASSE_U4, 11),              // Spittelau at 24, U6 platform at 27
+                dep("U6", SPITTELAU_U6, 28),                 // Michelbeuern 33 + 9 walk = 42
+                dep("40", WAEHRINGER_STRASSE_TRAM_40_41, 35))); // Martinstraße 38 + 3 walk = 41
+
+        assertThat(home.recommended()).isEqualTo("U4 → U6 → 40 (~41 min)");
+        assertThat(home.routes().get(2).name()).isEqualTo("U4 Spittelau");
+        assertThat(home.leaveInMinutes()).isEqualTo(1);
+
+        WayHome noTram = planner.plan(AFTER_SCHOOL, List.of(
+                dep("U4", PILGRAMGASSE_U4, 11),
+                dep("U6", SPITTELAU_U6, 28),
+                dep("40", WAEHRINGER_STRASSE_TRAM_40_41, 40)));
+        assertThat(noTram.recommended()).isEqualTo("U4 → U6 to Michelbeuern (~42 min)");
     }
 
     @Test

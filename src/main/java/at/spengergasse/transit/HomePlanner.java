@@ -21,6 +21,7 @@ import java.util.stream.Collectors;
  *
  * Route A: 59A Reinprechtsdorfer Str. → 6/18 at Arbeitergasse (or walk to Matzleinsdorfer Platz) → U6 Gumpendorfer Str. → Michelbeuern → walk
  * Route B: the same up to the U6, on to Währinger Str. → 40/41 to Martinstraße or 42 to Johann-Nepomuk-Vogl-Platz → walk
+ * Route C: walk to Pilgramgasse → U4 → Spittelau → U6 → Michelbeuern, or Währinger Str. and the tram like B
  */
 @Component
 public class HomePlanner {
@@ -33,6 +34,8 @@ public class HomePlanner {
     static final int GUMPENDORFER_STRASSE_U6 = 4618;
     static final int WAEHRINGER_STRASSE_TRAM_40_41 = 189;
     static final int WAEHRINGER_STRASSE_TRAM_42 = 1336;
+    static final int PILGRAMGASSE_U4 = 4417;
+    static final int SPITTELAU_U6 = 4651;
 
     // Scheduled ride times, measured from the Wiener Linien timetable (GTFS) and rounded up
     static final int BUS_REINPRECHTSDORFER_TO_ARBEITERGASSE = 4;
@@ -42,17 +45,22 @@ public class HomePlanner {
     static final int U6_GUMPENDORFER_TO_WAEHRINGER = 11;
     static final int TRAM_WAEHRINGER_TO_MARTINSTRASSE = 3;
     static final int TRAM_WAEHRINGER_TO_VOGL_PLATZ = 4;     // the 42 ends there, not at Martinstraße
+    static final int U4_PILGRAMGASSE_TO_SPITTELAU = 13;
+    static final int U6_SPITTELAU_TO_WAEHRINGER = 3;
+    static final int U6_SPITTELAU_TO_MICHELBEUERN = 5;
 
     // Getting from one platform to the next
     static final int CHANGE_AT_ARBEITERGASSE = 2;   // across the Gürtel
     static final int CHANGE_AT_GUMPENDORFER = 2;
     static final int CHANGE_AT_WAEHRINGER = 3;
+    static final int CHANGE_AT_SPITTELAU = 3;
 
     static final int WARN_FROM_MINUTES = 2;
 
     private static final Set<String> BUS_59A = Set.of("59A");
     private static final Set<String> TRAMS_ON_GUERTEL = Set.of("6", "18");
     private static final Set<String> U6 = Set.of("U6");
+    private static final Set<String> U4 = Set.of("U4");
     private static final Set<String> TRAMS_HOME = Set.of("40", "41", "42");
     private static final Set<Integer> MATZLEINSDORF = Set.of(MATZLEINSDORF_TRAM_6, MATZLEINSDORF_TRAM_18);
     private static final Set<Integer> WAEHRINGER_STRASSE_TRAMS = Set.of(WAEHRINGER_STRASSE_TRAM_40_41, WAEHRINGER_STRASSE_TRAM_42);
@@ -96,6 +104,7 @@ public class HomePlanner {
 
     private final int walkTo59A;
     private final int walkToMatzleinsdorf;
+    private final int walkToPilgramgasse;
     private final int walkFromMichelbeuern;
     private final int walkFromMartinstrasse;
     private final int walkFromVoglPlatz;
@@ -104,6 +113,7 @@ public class HomePlanner {
 
     public HomePlanner(@Value("${transit.walk.reinprechtsdorfer-to-school}") int walkTo59A,
                        @Value("${transit.walk.matzleinsdorf-to-school}") int walkToMatzleinsdorf,
+                       @Value("${transit.walk.school-to-pilgramgasse}") int walkToPilgramgasse,
                        @Value("${transit.walk.home-to-michelbeuern}") int walkFromMichelbeuern,
                        @Value("${transit.walk.home-to-martinstrasse}") int walkFromMartinstrasse,
                        @Value("${transit.walk.home-to-vogl-platz}") int walkFromVoglPlatz,
@@ -111,6 +121,7 @@ public class HomePlanner {
                        @Value("${transit.home-mode-until}") LocalTime homeUntil) {
         this.walkTo59A = walkTo59A;
         this.walkToMatzleinsdorf = walkToMatzleinsdorf;
+        this.walkToPilgramgasse = walkToPilgramgasse;
         this.walkFromMichelbeuern = walkFromMichelbeuern;
         this.walkFromMartinstrasse = walkFromMartinstrasse;
         this.walkFromVoglPlatz = walkFromVoglPlatz;
@@ -130,7 +141,8 @@ public class HomePlanner {
         }
         Optional<Plan> routeA = routeA(live, 0);
         Optional<Plan> routeB = routeB(live, 0);
-        Optional<Plan> best = fastest(routeA, routeB);
+        Optional<Plan> routeC = routeC(live, 0);
+        Optional<Plan> best = fastest(routeA, routeB, routeC);
 
         List<String> warnings = new ArrayList<>();
         if (best.isEmpty()) {
@@ -151,7 +163,8 @@ public class HomePlanner {
                         .map(d -> new Step(d.line(), d.towards(), d.stop(), d.countdown(), clock(now, d.countdown()), d.delayMinutes()))
                         .toList()).orElse(List.of()),
                 List.of(option("U6 Michelbeuern", now, routeA),
-                        option("U6 → 40/41/42", now, routeB)),
+                        option("U6 → 40/41/42", now, routeB),
+                        option("U4 Spittelau", now, routeC)),
                 warnings,
                 homeUntil.format(HH_MM));
     }
@@ -174,6 +187,22 @@ public class HomePlanner {
                         u6.countdown() + U6_GUMPENDORFER_TO_WAEHRINGER + CHANGE_AT_WAEHRINGER)
                         .map(tram -> new Plan("U6 → 40/41/42", append(append(p.legs(), u6), tram), p.walkToFirstStop(), false,
                                 tram.countdown() + homeFromWaehringer(tram)))));
+    }
+
+    /** U4 to Spittelau, U6 back south: off at Michelbeuern, or at Währinger Str. for the tram if that's faster. */
+    private Optional<Plan> routeC(List<Departure> live, int wait) {
+        return next(live, Set.of(PILGRAMGASSE_U4), U4, walkToPilgramgasse + wait)
+                .flatMap(u4 -> next(live, Set.of(SPITTELAU_U6), U6, u4.countdown() + U4_PILGRAMGASSE_TO_SPITTELAU + CHANGE_AT_SPITTELAU)
+                        .map(u6 -> {
+                            Plan viaMichelbeuern = new Plan("U4 Spittelau", List.of(u4, u6), walkToPilgramgasse, true,
+                                    u6.countdown() + U6_SPITTELAU_TO_MICHELBEUERN + walkFromMichelbeuern);
+                            return next(live, WAEHRINGER_STRASSE_TRAMS, TRAMS_HOME,
+                                    u6.countdown() + U6_SPITTELAU_TO_WAEHRINGER + CHANGE_AT_WAEHRINGER)
+                                    .map(tram -> new Plan("U4 Spittelau", List.of(u4, u6, tram), walkToPilgramgasse, false,
+                                            tram.countdown() + homeFromWaehringer(tram)))
+                                    .filter(viaTram -> viaTram.total() < viaMichelbeuern.total())
+                                    .orElse(viaMichelbeuern);
+                        }));
     }
 
     /** From the tram at Währinger Str. until I'm home: 40/41 to Martinstraße, the 42 to Johann-Nepomuk-Vogl-Platz. */
