@@ -22,6 +22,7 @@ import java.util.stream.Collectors;
  * Route A: 59A Reinprechtsdorfer Str. → 6/18 at Arbeitergasse (or walk to Matzleinsdorfer Platz) → U6 Gumpendorfer Str. → Michelbeuern → walk
  * Route B: the same up to the U6, on to Währinger Str. → 40/41 to Martinstraße or 42 to Johann-Nepomuk-Vogl-Platz → walk
  * Route C: walk to Pilgramgasse → U4 → Spittelau → U6 → Michelbeuern, or Währinger Str. and the tram like B
+ * Route D: walk to Matzleinsdorfer Platz → 1 all the way to Schottentor → 40/41/42 like B
  */
 @Component
 public class HomePlanner {
@@ -36,6 +37,8 @@ public class HomePlanner {
     static final int WAEHRINGER_STRASSE_TRAM_42 = 1336;
     static final int PILGRAMGASSE_U4 = 4417;
     static final int SPITTELAU_U6 = 4651;
+    static final int MATZLEINSDORF_TRAM_1 = 400;   // the 1 also stops at 426 with the 6
+    static final int SCHOTTENTOR_TRAM = 1212;      // 40/41/42 towards Währing
 
     // Scheduled ride times, measured from the Wiener Linien timetable (GTFS) and rounded up
     static final int BUS_REINPRECHTSDORFER_TO_ARBEITERGASSE = 4;
@@ -48,12 +51,16 @@ public class HomePlanner {
     static final int U4_PILGRAMGASSE_TO_SPITTELAU = 13;
     static final int U6_SPITTELAU_TO_WAEHRINGER = 3;
     static final int U6_SPITTELAU_TO_MICHELBEUERN = 5;
+    static final int TRAM_1_MATZLEINSDORF_TO_SCHOTTENTOR = 21;
+    static final int TRAM_SCHOTTENTOR_TO_MARTINSTRASSE = 10;
+    static final int TRAM_SCHOTTENTOR_TO_VOGL_PLATZ = 11;
 
     // Getting from one platform to the next
     static final int CHANGE_AT_ARBEITERGASSE = 2;   // across the Gürtel
     static final int CHANGE_AT_GUMPENDORFER = 2;
     static final int CHANGE_AT_WAEHRINGER = 3;
     static final int CHANGE_AT_SPITTELAU = 3;
+    static final int CHANGE_AT_SCHOTTENTOR = 3;    // from the Ring to Währinger Str.
 
     static final int WARN_FROM_MINUTES = 2;
 
@@ -61,8 +68,10 @@ public class HomePlanner {
     private static final Set<String> TRAMS_ON_GUERTEL = Set.of("6", "18");
     private static final Set<String> U6 = Set.of("U6");
     private static final Set<String> U4 = Set.of("U4");
+    private static final Set<String> TRAM_1 = Set.of("1");
     private static final Set<String> TRAMS_HOME = Set.of("40", "41", "42");
     private static final Set<Integer> MATZLEINSDORF = Set.of(MATZLEINSDORF_TRAM_6, MATZLEINSDORF_TRAM_18);
+    private static final Set<Integer> MATZLEINSDORF_1 = Set.of(MATZLEINSDORF_TRAM_1, MATZLEINSDORF_TRAM_6);
     private static final Set<Integer> WAEHRINGER_STRASSE_TRAMS = Set.of(WAEHRINGER_STRASSE_TRAM_40_41, WAEHRINGER_STRASSE_TRAM_42);
     private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
 
@@ -142,7 +151,8 @@ public class HomePlanner {
         Optional<Plan> routeA = routeA(live, 0);
         Optional<Plan> routeB = routeB(live, 0);
         Optional<Plan> routeC = routeC(live, 0);
-        Optional<Plan> best = fastest(routeA, routeB, routeC);
+        Optional<Plan> routeD = routeD(live, 0);
+        Optional<Plan> best = fastest(routeA, routeB, routeC, routeD);
 
         List<String> warnings = new ArrayList<>();
         if (best.isEmpty()) {
@@ -164,7 +174,8 @@ public class HomePlanner {
                         .toList()).orElse(List.of()),
                 List.of(option("U6 Michelbeuern", now, routeA),
                         option("U6 → 40/41/42", now, routeB),
-                        option("U4 Spittelau", now, routeC)),
+                        option("U4 Spittelau", now, routeC),
+                        option("1 → 40/41/42", now, routeD)),
                 warnings,
                 homeUntil.format(HH_MM));
     }
@@ -203,6 +214,22 @@ public class HomePlanner {
                                     .filter(viaTram -> viaTram.total() < viaMichelbeuern.total())
                                     .orElse(viaMichelbeuern);
                         }));
+    }
+
+    /** Walk to Matzleinsdorfer Platz, the 1 all the way to Schottentor, then 40/41/42 like route B. */
+    private Optional<Plan> routeD(List<Departure> live, int wait) {
+        return next(live, MATZLEINSDORF_1, TRAM_1, walkToMatzleinsdorf + wait)
+                .flatMap(one -> next(live, Set.of(SCHOTTENTOR_TRAM), TRAMS_HOME,
+                        one.countdown() + TRAM_1_MATZLEINSDORF_TO_SCHOTTENTOR + CHANGE_AT_SCHOTTENTOR)
+                        .map(tram -> new Plan("1 → 40/41/42", List.of(one, tram), walkToMatzleinsdorf, false,
+                                tram.countdown() + homeFromSchottentor(tram))));
+    }
+
+    /** From the tram at Schottentor until I'm home: 40/41 to Martinstraße, the 42 to Johann-Nepomuk-Vogl-Platz. */
+    private int homeFromSchottentor(Departure tram) {
+        return "42".equals(tram.line())
+                ? walkFromVoglPlatz + TRAM_SCHOTTENTOR_TO_VOGL_PLATZ
+                : walkFromMartinstrasse + TRAM_SCHOTTENTOR_TO_MARTINSTRASSE;
     }
 
     /** From the tram at Währinger Str. until I'm home: 40/41 to Martinstraße, the 42 to Johann-Nepomuk-Vogl-Platz. */

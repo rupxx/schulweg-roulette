@@ -62,7 +62,7 @@ class HomePlannerTest {
         assertThat(home.minutes()).isEqualTo(38);
         assertThat(home.travelMinutes()).isEqualTo(37);
         assertThat(home.steps()).extracting(CommutePlanner.Step::time).containsExactly("15:07", "15:13", "15:20");
-        assertThat(home.routes()).extracting(HomePlanner.RouteOption::minutes).containsExactly(38, null, null);
+        assertThat(home.routes()).extracting(HomePlanner.RouteOption::minutes).containsExactly(38, null, null, null);
         assertThat(home.untilTime()).isEqualTo("06:00");
     }
 
@@ -89,8 +89,8 @@ class HomePlannerTest {
                 dep("42", WAEHRINGER_STRASSE_TRAM_42, 34)));  // Johann-Nepomuk-Vogl-Platz 38 + 2 walk = 40
 
         assertThat(home.routes()).extracting(HomePlanner.RouteOption::via)
-                .containsExactly("59A → 6 → U6 to Michelbeuern", "59A → 6 → U6 → 42", null);
-        assertThat(home.routes()).extracting(HomePlanner.RouteOption::minutes).containsExactly(38, 40, null);
+                .containsExactly("59A → 6 → U6 to Michelbeuern", "59A → 6 → U6 → 42", null, null);
+        assertThat(home.routes()).extracting(HomePlanner.RouteOption::minutes).containsExactly(38, 40, null, null);
         assertThat(home.recommended()).startsWith("59A → 6 → U6 to Michelbeuern");
     }
 
