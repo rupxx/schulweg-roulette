@@ -76,6 +76,19 @@
   .warnings:empty { display: none; }
   .warn { font-size: 13px; padding: 3px 10px; border-radius: 3px; background: rgba(226, 0, 26, .14); color: #FF8A95; }
 
+  .card[hidden] { display: none; }
+  .decision.home { grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr)); }
+  .decision.home > :first-child { grid-row: span 2; }
+  .home-routes { display: contents; }
+  .home-routes .more { grid-column: 2 / -1; justify-self: start; align-self: start; }
+  .home-info { margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .home-info strong { color: var(--text); font-weight: 600; }
+  .connections { grid-column: 1 / -1; min-width: 0; }
+  .connections:empty { display: none; }
+  .connections h3 { margin: 6px 0 4px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .connections .badge { min-width: 34px; font-size: 12px; padding: 1px 5px; margin-right: 4px; }
+  .connections .in { color: var(--muted); font-size: 12px; margin-left: 6px; }
+
   .board-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
   .board-head h2 { margin: 0; }
   .chips { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -133,6 +146,9 @@
   @media (max-width: 760px) {
     .decision { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     .decision > :first-child { grid-column: 1 / -1; }
+    .decision.home { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .decision.home > :first-child { grid-row: auto; }
+    .home-routes .more { grid-column: 1 / -1; }
     .stats { grid-template-columns: 1fr; }
   }
   @media (max-width: 520px) {
@@ -144,6 +160,7 @@
     .route-name { flex-direction: column; gap: 0; }
     .pick { font-size: 19px; }
     .route-min { font-size: 28px; }
+    .connections .in { display: block; margin-left: 0; }
     header { align-items: flex-start; flex-direction: column; }
     .status { text-align: left; }
   }
@@ -164,7 +181,20 @@
 
   <div class="notices" id="notices"></div>
 
-  <section class="card decision" aria-live="polite">
+  <section class="card decision home" id="homeCard" aria-live="polite" hidden>
+    <div>
+      <div class="pick-label">Way home</div>
+      <div class="pick" id="homePick">–</div>
+      <div class="leave" id="homeLeave"></div>
+      <div class="home-info" id="homeInfo"></div>
+      <ol class="steps" id="homeSteps"></ol>
+    </div>
+    <div class="home-routes" id="homeRoutes"></div>
+    <div class="connections" id="homeConnections"></div>
+    <div class="warnings" id="homeWarnings"></div>
+  </section>
+
+  <section class="card decision" id="schoolCard" aria-live="polite">
     <div>
       <div class="pick-label">Take now</div>
       <div class="pick" id="pick">–</div>
@@ -295,6 +325,60 @@ function renderDecision(r) {
   const warnings = [...r.warnings];
   if (data && !data.liveDataAvailable) warnings.unshift("Wiener Linien live feed unreachable");
   $("warnings").innerHTML = warnings.map(w => `<span class="warn">${esc(w)}</span>`).join("");
+}
+
+const SHOWN_ROUTES = 2;
+let showAllRoutes = false;
+
+// after school starts the dashboard is about getting home, until early next morning
+function renderHome(w) {
+  $("homeCard").hidden = !w;
+  $("schoolCard").hidden = !!w && !DEMO;
+  if (!w) return;
+
+  $("homePick").textContent = w.recommended;
+  $("homeLeave").innerHTML = w.leaveInMinutes == null ? "" :
+    (w.leaveInMinutes <= 0 ? "<strong>Leave now</strong>" : `Leave in <strong class="num">${w.leaveInMinutes} min</strong>`) +
+    ` · home <strong class="num">${esc(w.arrivalTime)}</strong> · ${w.travelMinutes} min on the way`;
+  $("homeInfo").innerHTML = `Way to school again from <strong class="num">${esc(w.untilTime)}</strong>`;
+  $("homeSteps").innerHTML = w.steps.map(s => `<li>
+      <span class="num">${esc(s.time)}</span>${badge(s.line)}<span>${esc(s.stop)}</span>${s.delayMinutes > 0 ? delayPill(s.delayMinutes) : ""}
+    </li>`).join("");
+
+  // the two fastest routes; the others behind a toggle
+  const order = w.routes.map((r, i) => i)
+    .sort((a, b) => (w.routes[a].minutes ?? Infinity) - (w.routes[b].minutes ?? Infinity) || a - b);
+  const more = order.length - SHOWN_ROUTES;
+  $("homeRoutes").innerHTML = (showAllRoutes ? order : order.slice(0, SHOWN_ROUTES)).map(i => {
+    const r = w.routes[i];
+    return `<div class="route${i === order[0] && r.minutes != null ? " best" : ""}">
+      <div class="route-name">Route ${"ABCD"[i]} · ${esc(r.name)}</div>
+      <div class="route-min num">${r.minutes == null ? "–" : `${r.minutes}<small>min</small>`}</div>
+      <div class="route-via">${r.via ? `${esc(r.via)} · home ${esc(r.arrivalTime)}` : "no connection right now"}</div>
+    </div>`;
+  }).join("") + (more > 0 ? `<button class="chip more" type="button" id="toggleRoutes" aria-expanded="${showAllRoutes}">${
+    showAllRoutes ? `Show only the ${SHOWN_ROUTES} fastest` : `Show ${more} more route${more > 1 ? "s" : ""}`}</button>` : "");
+  $("toggleRoutes")?.addEventListener("click", () => {
+    showAllRoutes = !showAllRoutes;
+    renderHome(w);
+    $("toggleRoutes").focus();
+  });
+
+  const next = w.nextConnections;
+  $("homeConnections").innerHTML = !next.length ? "" : `<h3>Next connections home</h3>
+    <div class="table-scroll"><table>
+      <thead><tr><th>Leave school</th><th>Lines</th><th class="r">Home</th><th class="r">On the way</th></tr></thead>
+      <tbody>${next.map(c => `<tr>
+        <td class="num">${esc(c.leaveTime)}<span class="in">${c.leaveInMinutes <= 0 ? "now" : `in ${c.leaveInMinutes} min`}</span></td>
+        <td>${c.lines.map(badge).join("")}</td>
+        <td class="r num">${esc(c.arrivalTime)}</td>
+        <td class="r num">${c.minutes} min</td>
+      </tr>`).join("")}</tbody>
+    </table></div>`;
+
+  const warnings = [...w.warnings];
+  if (data && !data.liveDataAvailable) warnings.unshift("Wiener Linien live feed unreachable");
+  $("homeWarnings").innerHTML = warnings.map(x => `<span class="warn">${esc(x)}</span>`).join("");
 }
 
 function renderNotices(list) {
@@ -462,6 +546,7 @@ async function load() {
     fetchedAt = Date.now();
     renderNotices(data.disruptions);
     renderDecision(data.recommendedRoute);
+    renderHome(data.wayHome);
     renderBoard();
     renderStations();
     renderStats();
