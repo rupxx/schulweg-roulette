@@ -4,12 +4,13 @@ Every morning the same question: U6 from Michelbeuern or 40/41 to Währinger Str
 
 **Live:** https://schulweg-roulette.onrender.com
 
-Add `?demo` to the address (https://schulweg-roulette.onrender.com/?demo) to see the on-time check and a disruption with sample data. Normally they only show up on school mornings before 08:00 and while something is actually disrupted.
+Add `?demo` to the address (https://schulweg-roulette.onrender.com/?demo) to see the on-time check and a disruption with sample data. Normally they only show up on school mornings before 08:00 and while something is actually disrupted. After 08:00, when the way home is on top, the demo keeps the way-to-school card visible below it.
 
 What it does:
 
 - plans my way to school (Währing → HTL Spengergasse) with the real departures, leg by leg, and picks the faster route
 - tells me on school mornings if I'll make it by 08:00 and how long I can still stay in bed
+- after 08:00 it switches to the way home: when I'd be home with each of the next connections, and which of my four routes home is fastest
 - shows Wiener Linien disruptions for my lines
 - station display for the stops around school, including the S-Bahn at Matzleinsdorfer Platz
 - logs every delayed trip on school days and ranks the lines by average delay → "worst line of the week"
@@ -20,7 +21,6 @@ Planned:
 - no on-time check in the school holidays (right now it only skips weekends)
 - a green "no disruptions" line when all my lines run normally, so you can tell "nothing's wrong" apart from "couldn't check"
 - a status line instead of an empty box when there's nothing to check: when the next on-time check is, or that it's the weekend or the holidays
-- the way home: from 08:00, when being on time no longer matters, until 06:00 the next morning the dashboard plans the trip home instead. It checks every connection, shows when I'd be home and how long it takes, and compares my routes home: U6 to Michelbeuern, U6 to Währinger Straße and the 40/41/42, and the U4 to Spittelau that I sometimes take with friends
 
 ![Dashboard](docs/dashboard.png)
 
@@ -43,6 +43,12 @@ Checks both ways to school leg by leg against the live departures and picks the 
 ### Will I make it by 08:00?
 
 On school mornings before 08:00 the dashboard says whether the recommended connection gets me to school on time, how many minutes I have to spare and the latest time I can still leave. Green when there's time, amber with less than 3 minutes to spare, red when I'd be late. The school start is a setting (`TRANSIT_SCHOOL_START`).
+
+### Way home
+
+From 08:00, when being on time doesn't matter anymore, until 20:00, when I'm usually home, the dashboard plans the trip home instead of the trip to school. It shows the fastest connection leg by leg, when to leave school, when I'd be home and how long it takes. Below that, the next few connections home, each with its lines, arrival time and minutes on the way. Connections that leave later but don't get me home any later are skipped.
+
+Like on the way to school, it compares my routes home: the U6 to Michelbeuern, the U6 to Währinger Straße and the 40/41/42 from there, the U4 to Spittelau and the U6 back, the way I sometimes go with friends, and the 1 from Matzleinsdorfer Platz all the way to Schottentor and the 40/41/42 from there. The U4 one is usually the slowest, but now I can see by how much. The dashboard shows the two fastest routes; the other two are one click away. The switch time is a setting (`TRANSIT_HOME_MODE_UNTIL`). Details in [Route model](#route-model).
 
 ### Disruptions
 
@@ -91,12 +97,26 @@ Stop IDs are RBL numbers from the Wiener Linien OGD stop list. They were checked
 
 12A doesn't run in the evening, so its rows only show up during the day.
 
+**Way home.** These stops are only used for the way home, each in the direction home. They don't show up in the station display, except the ones that are near school anyway.
+
+| RBL        | Stop                                   | Lines        | Direction                 |
+|------------|----------------------------------------|--------------|---------------------------|
+| 1687       | Reinprechtsdorfer Str. / Arbeitergasse | 59A          | Bhf. Meidling             |
+| 428        | Arbeitergasse, Gürtel                  | 6/18         | Burggasse, Stadthalle     |
+| 426, 851   | Matzleinsdorfer Platz                  | 6, 18        | Burggasse, Stadthalle     |
+| 4618       | Gumpendorfer Straße                    | U6           | Floridsdorf               |
+| 189, 1336  | Währinger Straße, Volksoper            | 40/41, 42    | Herbeckstraße, Antonigasse |
+| 4417       | Pilgramgasse                           | U4           | Heiligenstadt             |
+| 4651       | Spittelau                              | U6           | Siebenhirten              |
+| 400, 426   | Matzleinsdorfer Platz                  | 1            | Prater Hauptallee         |
+| 1212       | Schottentor                            | 40/41/42     | Herbeckstraße, Antonigasse |
+
 **S-Bahn data.** S-Bahn and regional trains aren't in the Wiener Linien feed. They come from ÖBB's station board (`fahrplan.oebb.at/bin/stboard.exe`), the same data behind ÖBB's Scotty timetable app.
 - The endpoint is public but undocumented, so it could change without notice.
 - If it fails, the trains are skipped and everything else keeps working.
 - To turn it off, set `TRANSIT_OEBB_STATION=`.
 
-**Changing the stops.** Use `TRANSIT_COMMUTE_STOPS` and `TRANSIT_SCHOOL_STOPS`. The school list order is the card order.
+**Changing the stops.** Use `TRANSIT_COMMUTE_STOPS`, `TRANSIT_SCHOOL_STOPS` and `TRANSIT_HOME_STOPS`. The school list order is the card order.
 To look up an ID, search for the stop in [wienerlinien-ogd-haltepunkte.csv](https://www.wienerlinien.at/ogd_realtime/doku/ogd/wienerlinien-ogd-haltepunkte.csv). The `StopID` column is the RBL number.
 
 ## Route model
@@ -117,11 +137,40 @@ Both routes can also stay on the tram to Matzleinsdorfer Platz and walk from the
 - when to leave and when you'd arrive
 - warnings for delays of +2 min or more on the recommended connection
 
+**Way home.** After school the planner works the same way in the other direction (`HomePlanner.java`):
+
+| Route | Legs |
+|-------|------|
+| A | walk → **59A** Reinprechtsdorfer Str. → Arbeitergasse → **6/18** → Gumpendorfer Str. → **U6** → Michelbeuern → walk |
+| B | the same up to the U6 → Währinger Str. → **40/41** → Martinstraße or **42** → Johann-Nepomuk-Vogl-Platz → walk |
+| C | walk → **U4** Pilgramgasse → Spittelau → **U6** → Michelbeuern → walk, or Währinger Str. and the tram like B |
+| D | walk → Matzleinsdorfer Platz → **1** → Schottentor → **40/41/42** like B → walk |
+
+A and B can also start with a walk to Matzleinsdorfer Platz and the 6/18 from there, whenever that reaches the U6 sooner than the 59A. C gets off at Währinger Straße for the tram only when that's faster than walking from Michelbeuern.
+
+`wayHome` in `/api/summary` has:
+- the fastest connection with its steps
+- when to leave school, when I'd be home and the minutes on the way
+- all four routes with their totals
+- the next 5 connections home
+
+It's `null` from 20:00 until school starts the next morning.
+
 **Ride times** are constants in `CommutePlanner.java`. They were measured from the Wiener Linien timetable and rounded up:
 - U6 Michelbeuern → Gumpendorfer Str.: 9 min
 - 6/18 Gumpendorfer Str. → Arbeitergasse: 4 min
 - 6/18 Gumpendorfer Str. → Matzleinsdorfer Platz: 8 min
 - 59A Arbeitergasse → Reinprechtsdorfer Str.: 3 min
+
+On the way home (`HomePlanner.java`), from the Wiener Linien GTFS timetable:
+- 59A Reinprechtsdorfer Str. → Arbeitergasse: 4 min
+- 6/18 Arbeitergasse → Gumpendorfer Str.: 4 min, from Matzleinsdorfer Platz: 8 min
+- U6 Gumpendorfer Str. → Michelbeuern: 9 min, → Währinger Str.: 11 min
+- 40/41 Währinger Str. → Martinstraße: 3 min, 42 → Johann-Nepomuk-Vogl-Platz: 4 min
+- U4 Pilgramgasse → Spittelau: 13 min
+- U6 Spittelau → Währinger Str.: 3 min, → Michelbeuern: 5 min
+- 1 Matzleinsdorfer Platz → Schottentor: 21 min
+- 40/41 Schottentor → Martinstraße: 10 min, 42 → Johann-Nepomuk-Vogl-Platz: 11 min
 
 **Walking times** are personal, so they're settings:
 
@@ -129,8 +178,12 @@ Both routes can also stay on the tram to Matzleinsdorfer Platz and walk from the
 |---|---|---|
 | `transit.walk.home-to-michelbeuern` / `TRANSIT_WALK_HOME_TO_MICHELBEUERN` | 9 | |
 | `transit.walk.home-to-martinstrasse` / `TRANSIT_WALK_HOME_TO_MARTINSTRASSE` | 3 | |
+| `transit.walk.home-to-vogl-platz` / `TRANSIT_WALK_HOME_TO_VOGL_PLATZ` | 2 | way home only, from the 42 |
 | `transit.walk.reinprechtsdorfer-to-school` / `TRANSIT_WALK_REINPRECHTSDORFER_TO_SCHOOL` | 6 | |
 | `transit.walk.matzleinsdorf-to-school` / `TRANSIT_WALK_MATZLEINSDORF_TO_SCHOOL` | 10 | |
+| `transit.walk.school-to-pilgramgasse` / `TRANSIT_WALK_SCHOOL_TO_PILGRAMGASSE` | 10 | way home only |
+
+The way home uses the same walking times the other way round.
 
 On a tie, the 59A wins over Matzleinsdorfer Platz and Route A wins over Route B.
 
@@ -173,6 +226,31 @@ docker run -p 8080:8080 schulweg-roulette
     "warnings": [],
     "onTime": { "schoolStart": "08:00", "makesIt": true, "spareMinutes": 5, "latestLeaveInMinutes": 1, "latestLeaveTime": "07:21" }
   },
+  "wayHome": {
+    "recommended": "59A → 6 → U6 to Michelbeuern (~39 min)",
+    "leaveInMinutes": 2,
+    "leaveTime": "16:38",
+    "arrivalTime": "17:15",
+    "minutes": 39,
+    "travelMinutes": 37,
+    "steps": [
+      { "line": "59A", "towards": "Bhf. Meidling S U", "stop": "Reinprechtsdorfer Straße / Arbeitergasse", "departsIn": 8, "time": "16:44", "delayMinutes": 0 },
+      { "line": "6",   "towards": "Burggasse, Stadthalle U", "stop": "Arbeitergasse, Gürtel", "departsIn": 15, "time": "16:51", "delayMinutes": 0 },
+      { "line": "U6",  "towards": "Floridsdorf", "stop": "Gumpendorfer Straße", "departsIn": 21, "time": "16:57", "delayMinutes": 0 }
+    ],
+    "routes": [
+      { "name": "U6 Michelbeuern", "via": "59A → 6 → U6 to Michelbeuern", "minutes": 39, "arrivalTime": "17:15" },
+      { "name": "U6 → 40/41/42", "via": "59A → 6 → U6 → 42", "minutes": 42, "arrivalTime": "17:18" },
+      { "name": "U4 Spittelau", "via": "U4 → U6 → 42", "minutes": 42, "arrivalTime": "17:18" },
+      { "name": "1 → 40/41/42", "via": "1 → 41", "minutes": 51, "arrivalTime": "17:27" }
+    ],
+    "nextConnections": [
+      { "route": "U6 Michelbeuern", "via": "59A → 6 → U6 to Michelbeuern", "lines": ["59A", "6", "U6"],
+        "leaveInMinutes": 2, "leaveTime": "16:38", "arrivalTime": "17:15", "minutes": 37 }
+    ],
+    "warnings": [],
+    "untilTime": "20:00"
+  },
   "worstLineOfWeek": "59A (+4.2m avg)",
   "leaderboard": [
     { "line": "59A", "avgDelay": 4.2, "delayedTrips": 37, "worstSingleDelay": 11 }
@@ -197,6 +275,7 @@ docker run -p 8080:8080 schulweg-roulette
 ```
 
 - `departures` lists the commute stops for the next 25 minutes. The widgets use this.
+- `wayHome` is filled from school start until 20:00, otherwise `null`. Its `minutes` count from now, waiting at school included; `travelMinutes` and each connection's `minutes` count from leaving school.
 - `nearSchool` groups the school-area stops by name for the next hour: one row per line and direction, with up to 3 countdowns.
 - `GET /api/health` returns `{"status":"ok"}` without calling Wiener Linien. Use it for keep-alive pings.
 - Live data is cached for 20 s, so any number of open dashboards cost one request per upstream API.
@@ -215,7 +294,9 @@ docker run -p 8080:8080 schulweg-roulette
 | `TRANSIT_COMMUTE_STOPS` | `4605,146,4604,396,1696` | RBL numbers                         |
 | `TRANSIT_SCHOOL_STOPS`  | see `application.properties` | RBL numbers, in display order   |
 | `TRANSIT_OEBB_STATION`  | `1290501`          | ÖBB station ID; empty = no trains         |
-| `TRANSIT_SCHOOL_START`  | `08:00`            | for the "will I make it?" check           |
+| `TRANSIT_SCHOOL_START`  | `08:00`            | for the "will I make it?" check; the way home starts then |
+| `TRANSIT_HOME_MODE_UNTIL` | `20:00`          | the way home shows until this time        |
+| `TRANSIT_HOME_STOPS`    | see `application.properties` | RBL numbers for the way home    |
 | `TRANSIT_SCHOOL_HOLIDAYS` | see `application.properties` | `from..to` ranges, no delay logging then |
 | `TRANSIT_DISRUPTION_LINES` | `U6,40,41,6,18,1,59A` | lines whose disruptions are shown  |
 
@@ -322,4 +403,4 @@ Behaviour:
 Realtime data: [Wiener Linien OGD](https://www.data.gv.at/katalog/dataset/wiener-linien-echtzeitdaten-via-datendrehscheibe-wien) (CC BY 4.0).
 S-Bahn and regional trains: ÖBB.
 The average delay counts delayed trips only. A trip is logged once per stop, and only its highest observed delay is kept.
-Delays are logged for every tracked line, school-area lines and trains included.
+Delays are logged for every tracked line, school-area lines, trains and the lines on the way home included.
