@@ -17,7 +17,7 @@ import java.util.stream.Collectors;
 
 /**
  * HTL Spengergasse → Währing after school, planned leg by leg on the live departures like the way there.
- * From school start until early next morning the dashboard shows this instead of the on-time check.
+ * From school start until 20:00 the dashboard shows this instead of the on-time check.
  *
  * Route A: 59A Reinprechtsdorfer Str. → 6/18 at Arbeitergasse (or walk to Matzleinsdorfer Platz) → U6 Gumpendorfer Str. → Michelbeuern → walk
  * Route B: the same up to the U6, on to Währinger Str. → 40/41 to Martinstraße or 42 to Johann-Nepomuk-Vogl-Platz → walk
@@ -147,12 +147,12 @@ public class HomePlanner {
         this.homeUntil = homeUntil;
     }
 
-    /** From school start until {@code transit.home-mode-until} the next morning it's about getting home. */
+    /** From school start until {@code transit.home-mode-until} (20:00, when I'm usually home) it's about getting home. */
     public boolean isHomeTime(LocalTime time) {
-        return !time.isBefore(schoolStart) || time.isBefore(homeUntil);
+        return !time.isBefore(schoolStart) && time.isBefore(homeUntil);
     }
 
-    /** {@code null} in the morning, when the dashboard is about getting to school. */
+    /** {@code null} in the evening, at night and in the morning, when the dashboard is about getting to school. */
     public WayHome plan(ZonedDateTime now, List<Departure> live) {
         if (!isHomeTime(now.toLocalTime())) {
             return null;

@@ -330,7 +330,7 @@ function renderDecision(r) {
 const SHOWN_ROUTES = 2;
 let showAllRoutes = false;
 
-// after school starts the dashboard is about getting home, until early next morning
+// after school starts the dashboard is about getting home, until 20:00
 function renderHome(w) {
   $("homeCard").hidden = !w;
   $("schoolCard").hidden = !!w && !DEMO;
@@ -340,7 +340,7 @@ function renderHome(w) {
   $("homeLeave").innerHTML = w.leaveInMinutes == null ? "" :
     (w.leaveInMinutes <= 0 ? "<strong>Leave now</strong>" : `Leave in <strong class="num">${w.leaveInMinutes} min</strong>`) +
     ` · home <strong class="num">${esc(w.arrivalTime)}</strong> · ${w.travelMinutes} min on the way`;
-  $("homeInfo").innerHTML = `Way to school again from <strong class="num">${esc(w.untilTime)}</strong>`;
+  $("homeInfo").innerHTML = `Way home until <strong class="num">${esc(w.untilTime)}</strong>`;
   $("homeSteps").innerHTML = w.steps.map(s => `<li>
       <span class="num">${esc(s.time)}</span>${badge(s.line)}<span>${esc(s.stop)}</span>${s.delayMinutes > 0 ? delayPill(s.delayMinutes) : ""}
     </li>`).join("");

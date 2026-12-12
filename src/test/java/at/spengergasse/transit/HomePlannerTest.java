@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class HomePlannerTest {
 
     // walks: 6 min to the 59A, 10 to Matzleinsdorfer Platz, 10 to Pilgramgasse, 9 from Michelbeuern, 3 from Martinstraße, 2 from Johann-Nepomuk-Vogl-Platz
-    private final HomePlanner planner = new HomePlanner(6, 10, 10, 9, 3, 2, LocalTime.of(8, 0), LocalTime.of(6, 0));
+    private final HomePlanner planner = new HomePlanner(6, 10, 10, 9, 3, 2, LocalTime.of(8, 0), LocalTime.of(20, 0));
 
     private static final ZonedDateTime AFTER_SCHOOL = ZonedDateTime.of(2026, 12, 9, 15, 0, 0, 0, ZoneId.of("Europe/Vienna"));
 
@@ -39,12 +39,12 @@ class HomePlannerTest {
     }
 
     @Test
-    void wayHomeOnlyBetweenSchoolStartAndSixInTheMorning() {
-        assertThat(planner.isHomeTime(LocalTime.of(5, 59))).isTrue();
-        assertThat(planner.isHomeTime(LocalTime.of(6, 0))).isFalse();
+    void wayHomeOnlyBetweenSchoolStartAndEightInTheEvening() {
         assertThat(planner.isHomeTime(LocalTime.of(7, 59))).isFalse();
         assertThat(planner.isHomeTime(LocalTime.of(8, 0))).isTrue();
-        assertThat(planner.isHomeTime(LocalTime.of(23, 30))).isTrue();
+        assertThat(planner.isHomeTime(LocalTime.of(19, 59))).isTrue();
+        assertThat(planner.isHomeTime(LocalTime.of(20, 0))).isFalse();
+        assertThat(planner.isHomeTime(LocalTime.of(2, 0))).isFalse();
 
         assertThat(planner.plan(AFTER_SCHOOL.withHour(7), List.of())).isNull();
         assertThat(planner.plan(AFTER_SCHOOL, List.of()).recommended()).isEqualTo("No connection home in the live feed right now");
@@ -67,7 +67,7 @@ class HomePlannerTest {
         assertThat(home.travelMinutes()).isEqualTo(37);
         assertThat(home.steps()).extracting(CommutePlanner.Step::time).containsExactly("15:07", "15:13", "15:20");
         assertThat(home.routes()).extracting(HomePlanner.RouteOption::minutes).containsExactly(38, null, null, null);
-        assertThat(home.untilTime()).isEqualTo("06:00");
+        assertThat(home.untilTime()).isEqualTo("20:00");
     }
 
     @Test
