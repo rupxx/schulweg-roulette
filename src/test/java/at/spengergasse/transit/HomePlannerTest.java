@@ -1,5 +1,6 @@
 package at.spengergasse.transit;
 
+import at.spengergasse.transit.HomePlanner.Connection;
 import at.spengergasse.transit.HomePlanner.WayHome;
 import org.junit.jupiter.api.Test;
 
@@ -113,6 +114,27 @@ class HomePlannerTest {
                 dep("U6", SPITTELAU_U6, 28),
                 dep("40", WAEHRINGER_STRASSE_TRAM_40_41, 40)));
         assertThat(noTram.recommended()).isEqualTo("U4 → U6 to Michelbeuern (~42 min)");
+    }
+
+    @Test
+    void nextConnectionsLeaveLaterAndSkipTheOnesThatArriveNoEarlier() {
+        WayHome home = planner.plan(AFTER_SCHOOL, List.of(
+                dep("59A", REINPRECHTSDORFER_59A, 7),
+                dep("59A", REINPRECHTSDORFER_59A, 9),        // same tram and U6 as the bus at 7: shown instead of it
+                dep("59A", REINPRECHTSDORFER_59A, 19),
+                dep("6", ARBEITERGASSE_TRAM, 16),
+                dep("6", ARBEITERGASSE_TRAM, 26),
+                dep("U6", GUMPENDORFER_STRASSE_U6, 23),
+                dep("U6", GUMPENDORFER_STRASSE_U6, 33)));
+
+        assertThat(home.nextConnections()).extracting(Connection::leaveInMinutes).containsExactly(3, 13);
+        Connection first = home.nextConnections().getFirst();
+        assertThat(first.leaveTime()).isEqualTo("15:03");
+        assertThat(first.arrivalTime()).isEqualTo("15:41");
+        assertThat(first.minutes()).isEqualTo(38);
+        assertThat(first.lines()).containsExactly("59A", "6", "U6");
+        assertThat(first.route()).isEqualTo("U6 Michelbeuern");
+        assertThat(home.nextConnections().get(1).arrivalTime()).isEqualTo("15:51");
     }
 
     @Test

@@ -63,6 +63,9 @@ public class HomePlanner {
     static final int CHANGE_AT_SCHOTTENTOR = 3;    // from the Ring to Währinger Str.
 
     static final int WARN_FROM_MINUTES = 2;
+    static final int NEXT_CONNECTIONS = 5;
+    // how far ahead we look for later connections
+    static final int CONNECTION_SEARCH_MINUTES = 40;
 
     private static final Set<String> BUS_59A = Set.of("59A");
     private static final Set<String> TRAMS_ON_GUERTEL = Set.of("6", "18");
@@ -88,12 +91,18 @@ public class HomePlanner {
             Integer travelMinutes,
             List<Step> steps,
             List<RouteOption> routes,
+            List<Connection> nextConnections,
             List<String> warnings,
             String untilTime) {
     }
 
     /** One of my routes home with its first connection; {@code minutes} from now. */
     public record RouteOption(String name, String via, Integer minutes, String arrivalTime) {
+    }
+
+    /** A connection I could take, {@code minutes} from leaving school until I'm home. */
+    public record Connection(String route, String via, List<String> lines, int leaveInMinutes, String leaveTime,
+                             String arrivalTime, int minutes) {
     }
 
     private record Partial(List<Departure> legs, int walkToFirstStop, int readyAt) {
@@ -176,8 +185,33 @@ public class HomePlanner {
                         option("U6 → 40/41/42", now, routeB),
                         option("U4 Spittelau", now, routeC),
                         option("1 → 40/41/42", now, routeD)),
+                nextConnections(now, live),
                 warnings,
                 homeUntil.format(HH_MM));
+    }
+
+    /** The next few connections, each leaving later than the one before and getting me home later too. */
+    private List<Connection> nextConnections(ZonedDateTime now, List<Departure> live) {
+        List<Plan> found = new ArrayList<>();
+        int wait = 0;
+        while (wait <= CONNECTION_SEARCH_MINUTES) {
+            Optional<Plan> next = fastest(routeA(live, wait), routeB(live, wait), routeC(live, wait), routeD(live, wait));
+            if (next.isEmpty()) {
+                break;
+            }
+            Plan plan = next.get();
+            if (!found.isEmpty() && found.getLast().total() >= plan.total()) {
+                found.removeLast(); // leaving later gets me home just as early
+            } else if (found.size() == NEXT_CONNECTIONS) {
+                break;
+            }
+            found.add(plan);
+            wait = plan.leaveIn() + 1;
+        }
+        return found.stream()
+                .map(p -> new Connection(p.route(), p.via(), p.legs().stream().map(Departure::line).toList(),
+                        p.leaveIn(), clock(now, p.leaveIn()), clock(now, p.total()), p.total() - p.leaveIn()))
+                .toList();
     }
 
     private static RouteOption option(String name, ZonedDateTime now, Optional<Plan> plan) {
