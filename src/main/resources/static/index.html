@@ -339,7 +339,7 @@ function renderHome(w) {
   $("homePick").textContent = w.recommended;
   $("homeLeave").innerHTML = w.leaveInMinutes == null ? "" :
     (w.leaveInMinutes <= 0 ? "<strong>Leave now</strong>" : `Leave in <strong class="num">${w.leaveInMinutes} min</strong>`) +
-    ` · home <strong class="num">${esc(w.arrivalTime)}</strong> · ${w.travelMinutes} min on the way`;
+    ` · arrive home <strong class="num">${esc(w.arrivalTime)}</strong> · ${w.travelMinutes} min on the way`;
   $("homeInfo").innerHTML = `Way home until <strong class="num">${esc(w.untilTime)}</strong>`;
   $("homeSteps").innerHTML = w.steps.map(s => `<li>
       <span class="num">${esc(s.time)}</span>${badge(s.line)}<span>${esc(s.stop)}</span>${s.delayMinutes > 0 ? delayPill(s.delayMinutes) : ""}
