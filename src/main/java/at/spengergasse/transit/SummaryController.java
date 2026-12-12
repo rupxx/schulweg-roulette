@@ -1,6 +1,7 @@
 package at.spengergasse.transit;
 
 import at.spengergasse.transit.CommutePlanner.RouteRecommendation;
+import at.spengergasse.transit.HomePlanner.WayHome;
 import at.spengergasse.transit.StationBoards.Board;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,23 +30,30 @@ public class SummaryController {
     private final LiveDepartures live;
     private final DisruptionClient disruptions;
     private final CommutePlanner planner;
+    private final HomePlanner homePlanner;
     private final DelayRecordRepository repository;
     private final List<Integer> commuteStops;
     private final List<Integer> schoolStops;
+    private final List<Integer> homeStops;
 
-    public SummaryController(LiveDepartures live, DisruptionClient disruptions, CommutePlanner planner, DelayRecordRepository repository,
+    public SummaryController(LiveDepartures live, DisruptionClient disruptions, CommutePlanner planner, HomePlanner homePlanner,
+                             DelayRecordRepository repository,
                              @Value("${transit.commute-stops}") List<Integer> commuteStops,
-                             @Value("${transit.school-stops}") List<Integer> schoolStops) {
+                             @Value("${transit.school-stops}") List<Integer> schoolStops,
+                             @Value("${transit.home-stops}") List<Integer> homeStops) {
         this.live = live;
         this.disruptions = disruptions;
         this.planner = planner;
+        this.homePlanner = homePlanner;
         this.repository = repository;
         this.commuteStops = commuteStops;
         this.schoolStops = schoolStops;
+        this.homeStops = homeStops;
     }
 
     public record Summary(
             RouteRecommendation recommendedRoute,
+            WayHome wayHome,
             String worstLineOfWeek,
             List<LineStats> leaderboard,
             List<Departure> departures,
@@ -76,7 +84,11 @@ public class SummaryController {
         }
 
         List<Departure> commute = all.stream().filter(d -> commuteStops.contains(d.stopId())).toList();
-        List<Departure> school = all.stream().filter(d -> !commuteStops.contains(d.stopId())).toList();
+        // stops only on the way home (U6 Gumpendorfer Str., Pilgramgasse, ...) aren't near school
+        List<Departure> school = all.stream()
+                .filter(d -> !commuteStops.contains(d.stopId()))
+                .filter(d -> schoolStops.contains(d.stopId()) || !homeStops.contains(d.stopId()))
+                .toList();
 
         List<LineStats> leaderboard = repository.leaderboard(Instant.now().minus(Duration.ofDays(7)));
         String worstLine = leaderboard.isEmpty()
@@ -88,8 +100,10 @@ public class SummaryController {
                 .sorted(Comparator.comparingInt(Departure::countdown).thenComparing(Departure::line))
                 .toList();
 
+        ZonedDateTime now = ZonedDateTime.now(VIENNA);
         return new Summary(
-                planner.plan(ZonedDateTime.now(VIENNA), commute),
+                planner.plan(now, commute),
+                homePlanner.plan(now, all),
                 worstLine,
                 leaderboard,
                 board,
