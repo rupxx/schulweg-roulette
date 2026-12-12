@@ -31,12 +31,13 @@ public class WienerLinienClient {
     public WienerLinienClient(RestClient.Builder builder,
                               @Value("${transit.api-base-url}") String baseUrl,
                               @Value("${transit.commute-stops}") List<Integer> commuteStops,
-                              @Value("${transit.school-stops}") List<Integer> schoolStops) {
+                              @Value("${transit.school-stops}") List<Integer> schoolStops,
+                              @Value("${transit.home-stops}") List<Integer> homeStops) {
         var requestFactory = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build());
         requestFactory.setReadTimeout(Duration.ofSeconds(10));
         this.http = builder.baseUrl(baseUrl).requestFactory(requestFactory).build();
-        this.stopIds = Stream.concat(commuteStops.stream(), schoolStops.stream()).distinct().toList();
+        this.stopIds = Stream.of(commuteStops, schoolStops, homeStops).flatMap(List::stream).distinct().toList();
     }
 
     /** Live departures for all tracked stops, cached briefly so dashboard refreshes don't hammer the API. */

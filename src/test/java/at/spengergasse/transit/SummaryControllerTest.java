@@ -18,7 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(SummaryController.class)
-@Import(CommutePlanner.class)
+@Import({CommutePlanner.class, HomePlanner.class})
 class SummaryControllerTest {
 
     @Autowired
@@ -45,6 +45,7 @@ class SummaryControllerTest {
                 dep("6", 396, 21, 2),
                 dep("59A", 1696, 26, 0),           // past the 25 min board window
                 dep("12A", 3150, 6, 0),       // Spengergasse: near-school board only
+                dep("U4", 4417, 5, 0),        // Pilgramgasse: only on the way home, not near school
                 dep("S80", 0, 8, 1)));        // ÖBB train
         when(repository.leaderboard(any())).thenReturn(List.of(new LineStats("59A", 4.21, 12L, 9)));
 
