@@ -23,7 +23,7 @@ class CommutePlannerTest {
     private static final ZonedDateTime NOW = ZonedDateTime.of(2026, 12, 9, 7, 20, 0, 0, ZoneId.of("Europe/Vienna"));
 
     // walk 9 to Michelbeuern, 3 to Martinstraße, 4 from Reinprechtsdorfer Str., 8 from Matzleinsdorfer Platz
-    private final CommutePlanner planner = new CommutePlanner(9, 3, 4, 8, LocalTime.of(8, 0));
+    private final CommutePlanner planner = new CommutePlanner(9, 3, 4, 8, LocalTime.of(8, 0), new SchoolCalendar(List.of("2026-12-24..2027-01-06")));
 
     private static Departure dep(String line, int stopId, int countdown) {
         return dep(line, stopId, countdown, 0);
@@ -70,6 +70,16 @@ class CommutePlannerTest {
     @Test
     void noOnTimeCheckAfterSchoolStarted() {
         RouteRecommendation r = planner.plan(NOW.withHour(9), List.of(
+                dep("U6", MICHELBEUERN_U6, 10),
+                dep("18", GUMPENDORFER_STRASSE_TRAM, 22)));
+
+        assertThat(r.recommended()).isNotBlank();
+        assertThat(r.onTime()).isNull();
+    }
+
+    @Test
+    void noOnTimeCheckInTheHolidays() {
+        RouteRecommendation r = planner.plan(NOW.withDayOfMonth(28), List.of(   // Monday in the Christmas holidays
                 dep("U6", MICHELBEUERN_U6, 10),
                 dep("18", GUMPENDORFER_STRASSE_TRAM, 22)));
 
