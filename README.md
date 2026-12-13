@@ -12,13 +12,13 @@ What it does:
 - tells me on school mornings if I'll make it by 08:00 and how long I can still stay in bed
 - after 08:00 it switches to the way home: when I'd be home with each of the next connections, and which of my four routes home is fastest
 - shows Wiener Linien disruptions for my lines
+- knows the Viennese school holidays: no on-time check and no delay logging then
 - station display for the stops around school, including the S-Bahn at Matzleinsdorfer Platz
 - logs every delayed trip on school days and ranks the lines by average delay → "worst line of the week"
 - iPhone widget (Scriptable) and an Android widget
 
 Planned:
 
-- no on-time check in the school holidays (right now it only skips weekends)
 - a green "no disruptions" line when all my lines run normally, so you can tell "nothing's wrong" apart from "couldn't check"
 - a status line instead of an empty box when there's nothing to check: when the next on-time check is, or that it's the weekend or the holidays
 
@@ -44,6 +44,8 @@ Checks both ways to school leg by leg against the live departures and picks the 
 
 On school mornings before 08:00 the dashboard says whether the recommended connection gets me to school on time, how many minutes I have to spare and the latest time I can still leave. Green when there's time, amber with less than 3 minutes to spare, red when I'd be late. The school start is a setting (`TRANSIT_SCHOOL_START`).
 
+There's no check on weekends and in the school holidays.
+
 ### Way home
 
 From 08:00, when being on time doesn't matter anymore, until 20:00, when I'm usually home, the dashboard plans the trip home instead of the trip to school. It shows the fastest connection leg by leg, when to leave school, when I'd be home and how long it takes. Below that, the next few connections home, each with its lines, arrival time and minutes on the way. Connections that leave later but don't get me home any later are skipped.
@@ -64,7 +66,7 @@ On school days the app checks every tracked line every 3 minutes and logs each t
 
 ### School holidays
 
-The Viennese school holidays are set as date ranges (`TRANSIT_SCHOOL_HOLIDAYS`). On those days, like on weekends, no delays are logged, so the leaderboard only counts real school days and the database can sleep.
+The Viennese school holidays are set as date ranges (`TRANSIT_SCHOOL_HOLIDAYS`). On those days, like on weekends, no delays are logged, so the leaderboard only counts real school days and the database can sleep. The on-time check is off then too.
 
 ### Widgets
 
