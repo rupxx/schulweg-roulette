@@ -3,7 +3,6 @@ package at.spengergasse.transit;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalTime;
 import java.time.ZonedDateTime;
@@ -89,17 +88,20 @@ public class CommutePlanner {
     private final int walkFromReinprechtsdorfer;
     private final int walkFromMatzleinsdorf;
     private final LocalTime schoolStart;
+    private final SchoolCalendar calendar;
 
     public CommutePlanner(@Value("${transit.walk.home-to-michelbeuern}") int walkToMichelbeuern,
                           @Value("${transit.walk.home-to-martinstrasse}") int walkToMartinstrasse,
                           @Value("${transit.walk.reinprechtsdorfer-to-school}") int walkFromReinprechtsdorfer,
                           @Value("${transit.walk.matzleinsdorf-to-school}") int walkFromMatzleinsdorf,
-                          @Value("${transit.school-start}") LocalTime schoolStart) {
+                          @Value("${transit.school-start}") LocalTime schoolStart,
+                          SchoolCalendar calendar) {
         this.walkToMichelbeuern = walkToMichelbeuern;
         this.walkToMartinstrasse = walkToMartinstrasse;
         this.walkFromReinprechtsdorfer = walkFromReinprechtsdorfer;
         this.walkFromMatzleinsdorf = walkFromMatzleinsdorf;
         this.schoolStart = schoolStart;
+        this.calendar = calendar;
     }
 
     public RouteRecommendation plan(ZonedDateTime now, List<Departure> live) {
@@ -160,8 +162,7 @@ public class CommutePlanner {
     }
 
     private OnTime onTime(ZonedDateTime now, List<Departure> live, Plan best) {
-        boolean weekday = now.getDayOfWeek() != DayOfWeek.SATURDAY && now.getDayOfWeek() != DayOfWeek.SUNDAY;
-        if (!weekday || !now.toLocalTime().isBefore(schoolStart)) {
+        if (!calendar.isSchoolDay(now.toLocalDate()) || !now.toLocalTime().isBefore(schoolStart)) {
             return null;
         }
         int minutesLeft = (int) Duration.between(now.toLocalTime(), schoolStart).toMinutes();

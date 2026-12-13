@@ -18,7 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(SummaryController.class)
-@Import(CommutePlanner.class)
+@Import({CommutePlanner.class, SchoolCalendar.class})
 class SummaryControllerTest {
 
     @Autowired
