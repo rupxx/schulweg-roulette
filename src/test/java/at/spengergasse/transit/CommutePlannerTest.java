@@ -78,6 +78,16 @@ class CommutePlannerTest {
     }
 
     @Test
+    void noOnTimeCheckInTheHolidays() {
+        RouteRecommendation r = planner.plan(NOW.withDayOfMonth(28), List.of(   // Monday in the Christmas holidays
+                dep("U6", MICHELBEUERN_U6, 10),
+                dep("18", GUMPENDORFER_STRASSE_TRAM, 22)));
+
+        assertThat(r.recommended()).isNotBlank();
+        assertThat(r.onTime()).isNull();
+    }
+
+    @Test
     void ridesOnToMatzleinsdorferPlatzWhenThe59AIsTooLate() {
         RouteRecommendation r = planner.plan(NOW, List.of(
                 dep("U6", MICHELBEUERN_U6, 10),
