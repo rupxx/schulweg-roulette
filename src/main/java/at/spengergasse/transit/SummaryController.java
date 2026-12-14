@@ -84,7 +84,7 @@ public class SummaryController {
             notices = disruptions.current();
         } catch (RuntimeException e) {
             log.warn("Disruptions unavailable: {}", e.getMessage());
-            notices = List.of();
+            notices = null; // unknown, not "no disruptions"
         }
 
         List<Departure> commute = all.stream().filter(d -> commuteStops.contains(d.stopId())).toList();
