@@ -21,6 +21,7 @@ Planned:
 
 - a green "no disruptions" line when all my lines run normally, so you can tell "nothing's wrong" apart from "couldn't check"
 - a status line instead of an empty box when there's nothing to check: when the next on-time check is, or that it's the weekend or the holidays
+- departures for every stop in Vienna: search for any stop and see its live departures, not just the ones on my way to school
 
 ![Dashboard](docs/dashboard.png)
 
