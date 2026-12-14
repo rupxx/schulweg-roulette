@@ -35,12 +35,14 @@ public class SummaryController {
     private final List<Integer> commuteStops;
     private final List<Integer> schoolStops;
     private final List<Integer> homeStops;
+    private final List<String> disruptionLines;
 
     public SummaryController(LiveDepartures live, DisruptionClient disruptions, CommutePlanner planner, HomePlanner homePlanner,
                              DelayRecordRepository repository,
                              @Value("${transit.commute-stops}") List<Integer> commuteStops,
                              @Value("${transit.school-stops}") List<Integer> schoolStops,
-                             @Value("${transit.home-stops}") List<Integer> homeStops) {
+                             @Value("${transit.home-stops}") List<Integer> homeStops,
+                             @Value("${transit.disruption-lines}") List<String> disruptionLines) {
         this.live = live;
         this.disruptions = disruptions;
         this.planner = planner;
@@ -49,6 +51,7 @@ public class SummaryController {
         this.commuteStops = commuteStops;
         this.schoolStops = schoolStops;
         this.homeStops = homeStops;
+        this.disruptionLines = disruptionLines;
     }
 
     public record Summary(
@@ -59,6 +62,7 @@ public class SummaryController {
             List<Departure> departures,
             List<Board> nearSchool,
             List<Disruption> disruptions,
+            List<String> disruptionLines,
             boolean liveDataAvailable,
             Instant updatedAt) {
     }
@@ -109,6 +113,7 @@ public class SummaryController {
                 board,
                 StationBoards.build(school, schoolStops),
                 notices,
+                disruptionLines,
                 liveOk,
                 Instant.now());
     }
