@@ -11,7 +11,7 @@ What it does:
 - plans my way to school (Währing → HTL Spengergasse) with the real departures, leg by leg, and picks the faster route
 - tells me on school mornings if I'll make it by 08:00 and how long I can still stay in bed
 - after 08:00 it switches to the way home: when I'd be home with each of the next connections, and which of my four routes home is fastest
-- shows Wiener Linien disruptions for my lines
+- shows Wiener Linien disruptions for my lines, or a green "no disruptions" line
 - knows the Viennese school holidays: no on-time check and no delay logging then
 - station display for the stops around school, including the S-Bahn at Matzleinsdorfer Platz
 - logs every delayed trip on school days and ranks the lines by average delay → "worst line of the week"
@@ -19,7 +19,6 @@ What it does:
 
 Planned:
 
-- a green "no disruptions" line when all my lines run normally, so you can tell "nothing's wrong" apart from "couldn't check"
 - a status line instead of an empty box when there's nothing to check: when the next on-time check is, or that it's the weekend or the holidays
 - departures for every stop in Vienna: search for any stop and see its live departures, not just the ones on my way to school
 
@@ -56,6 +55,8 @@ Like on the way to school, it compares my routes home: the U6 to Michelbeuern, t
 ### Disruptions
 
 Wiener Linien service notices ("Störungen") for my lines (U6, 40, 41, 6, 18, 1, 59A) appear at the top of the dashboard. Click one to read the full text. They're fetched at most once a minute. The lines are a setting (`TRANSIT_DISRUPTION_LINES`).
+
+When nothing is disrupted, a green line says so. If the notices can't be loaded, the line stays away, so "couldn't check" never looks like "all clear".
 
 ### Around HTL Spengergasse
 
@@ -272,6 +273,7 @@ docker run -p 8080:8080 schulweg-roulette
     { "title": "U6: Polizeieinsatz", "description": "Die U6 fährt nur zwischen Floridsdorf und Westbahnhof.",
       "lines": ["U6"], "since": "2026-12-09T07:02:00+01:00" }
   ],
+  "disruptionLines": ["U6", "40", "41", "6", "18", "1", "59A"],
   "liveDataAvailable": true,
   "updatedAt": "2026-12-08T14:43:07Z"
 }
@@ -280,6 +282,7 @@ docker run -p 8080:8080 schulweg-roulette
 - `departures` lists the commute stops for the next 25 minutes. The widgets use this.
 - `wayHome` is filled from school start until 20:00, otherwise `null`. Its `minutes` count from now, waiting at school included; `travelMinutes` and each connection's `minutes` count from leaving school.
 - `nearSchool` groups the school-area stops by name for the next hour: one row per line and direction, with up to 3 countdowns.
+- `disruptions` is `null` when the Wiener Linien traffic info can't be reached (unknown, not "all clear").
 - `GET /api/health` returns `{"status":"ok"}` without calling Wiener Linien. Use it for keep-alive pings.
 - Live data is cached for 20 s, so any number of open dashboards cost one request per upstream API.
 - If the Wiener Linien API is down, `/api/summary` still returns 200 with `liveDataAvailable: false` and the leaderboard.
