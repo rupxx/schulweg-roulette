@@ -64,7 +64,20 @@ class SummaryControllerTest {
                 .andExpect(jsonPath("$.nearSchool.length()").value(1))
                 .andExpect(jsonPath("$.nearSchool[0].rows[0].line").value("S80"))
                 .andExpect(jsonPath("$.nearSchool[0].rows[1].countdowns[0]").value(6))
+                .andExpect(jsonPath("$.disruptions").isEmpty())
+                .andExpect(jsonPath("$.disruptionLines[0]").value("U6"))
                 .andExpect(jsonPath("$.liveDataAvailable").value(true));
+    }
+
+    @Test
+    void unreachableDisruptionInfoIsNotAnAllClear() throws Exception {
+        when(live.fetch()).thenReturn(List.of());
+        when(disruptions.current()).thenThrow(new IllegalStateException("timeout"));
+        when(repository.leaderboard(any())).thenReturn(List.of());
+
+        mvc.perform(get("/api/summary"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.disruptions").doesNotExist());
     }
 
     @Test

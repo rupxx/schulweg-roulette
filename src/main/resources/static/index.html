@@ -71,6 +71,7 @@
   .notice summary { cursor: pointer; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; list-style: none; }
   .notice summary::-webkit-details-marker { display: none; }
   .notice .since { margin-left: auto; font-size: 12px; color: var(--muted); font-weight: 400; white-space: nowrap; }
+  .notice.clear { border-left-color: #3FB950; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; color: var(--muted); }
   .notice p { margin: 8px 0 0; font-size: 13px; color: var(--muted); line-height: 1.45; }
   .warnings { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
   .warnings:empty { display: none; }
@@ -382,6 +383,10 @@ function renderHome(w) {
 }
 
 function renderNotices(list) {
+  if (Array.isArray(list) && !list.length && data?.disruptionLines?.length) {
+    $("notices").innerHTML = `<div class="notice clear">✓ No disruptions on ${data.disruptionLines.map(badge).join("")}</div>`;
+    return;
+  }
   $("notices").innerHTML = (list ?? []).map(n => `<details class="notice">
       <summary>${n.lines.map(badge).join("")}<span>${esc(n.title.replace(/^[^:]*:\s*/, ""))}</span>
         ${n.since ? `<span class="since">since ${esc(n.since.slice(11, 16))}</span>` : ""}</summary>
