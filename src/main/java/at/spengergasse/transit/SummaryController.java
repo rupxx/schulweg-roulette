@@ -12,6 +12,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Comparator;
@@ -35,13 +37,17 @@ public class SummaryController {
     private final List<Integer> commuteStops;
     private final List<Integer> schoolStops;
     private final List<Integer> homeStops;
+    private final SchoolCalendar calendar;
+    private final LocalTime schoolStart;
     private final List<String> disruptionLines;
 
     public SummaryController(LiveDepartures live, DisruptionClient disruptions, CommutePlanner planner, HomePlanner homePlanner,
                              DelayRecordRepository repository,
+                             SchoolCalendar calendar,
                              @Value("${transit.commute-stops}") List<Integer> commuteStops,
                              @Value("${transit.school-stops}") List<Integer> schoolStops,
                              @Value("${transit.home-stops}") List<Integer> homeStops,
+                             @Value("${transit.school-start}") LocalTime schoolStart,
                              @Value("${transit.disruption-lines}") List<String> disruptionLines) {
         this.live = live;
         this.disruptions = disruptions;
@@ -51,6 +57,8 @@ public class SummaryController {
         this.commuteStops = commuteStops;
         this.schoolStops = schoolStops;
         this.homeStops = homeStops;
+        this.calendar = calendar;
+        this.schoolStart = schoolStart;
         this.disruptionLines = disruptionLines;
     }
 
@@ -63,8 +71,30 @@ public class SummaryController {
             List<Board> nearSchool,
             List<Disruption> disruptions,
             List<String> disruptionLines,
+            School school,
             boolean liveDataAvailable,
             Instant updatedAt) {
+    }
+
+    /**
+     * What today is for the commute. {@code offReason} is "weekend" or "holidays" on days without school,
+     * {@code holidaysUntil} the last day of the current holidays, dates as ISO strings.
+     */
+    public record School(boolean schoolDay, String offReason, String holidaysUntil,
+                         String schoolStart, boolean beforeStart, String nextSchoolDay) {
+    }
+
+    School school(ZonedDateTime now) {
+        LocalDate today = now.toLocalDate();
+        boolean schoolDay = calendar.isSchoolDay(today);
+        String holidaysUntil = calendar.holidayEnd(today).map(LocalDate::toString).orElse(null);
+        return new School(
+                schoolDay,
+                schoolDay ? null : holidaysUntil != null ? "holidays" : "weekend",
+                holidaysUntil,
+                schoolStart.toString(),
+                now.toLocalTime().isBefore(schoolStart),
+                calendar.nextSchoolDay(today).toString());
     }
 
     @GetMapping("/api/summary")
@@ -114,6 +144,7 @@ public class SummaryController {
                 StationBoards.build(school, schoolStops),
                 notices,
                 disruptionLines,
+                school(now),
                 liveOk,
                 Instant.now());
     }
