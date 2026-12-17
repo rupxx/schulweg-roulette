@@ -63,6 +63,7 @@
   .ontime.ok { background: rgba(63, 185, 80, .14); color: #7EE787; }
   .ontime.tight { background: rgba(210, 153, 34, .16); color: #E3B341; }
   .ontime.late { background: rgba(226, 0, 26, .14); color: #FF8A95; }
+  .ontime.info { background: rgba(138, 146, 156, .12); color: var(--muted); }
   .ontime strong { color: var(--text); font-weight: 600; }
 
   .notices { display: grid; gap: 8px; margin-bottom: 16px; }
@@ -305,8 +306,9 @@ function renderDecision(r) {
     (r.arrivalTime ? ` · arrive at school <strong class="num">${esc(r.arrivalTime)}</strong>` : "");
 
   const t = r.onTime;
-  $("ontime").className = "ontime" + (t ? (!t.makesIt ? " late" : t.spareMinutes < 3 ? " tight" : " ok") : "");
-  $("ontime").innerHTML = !t ? "" : !t.makesIt
+  const status = t ? "" : schoolStatus(data?.school);
+  $("ontime").className = "ontime" + (t ? (!t.makesIt ? " late" : t.spareMinutes < 3 ? " tight" : " ok") : status ? " info" : "");
+  $("ontime").innerHTML = !t ? status : !t.makesIt
     ? `✗ Not by ${esc(t.schoolStart)}: you'd be <strong class="num">${-t.spareMinutes} min</strong> late`
     : `✓ By ${esc(t.schoolStart)} with <strong class="num">${t.spareMinutes} min</strong> spare` +
       (t.latestLeaveTime ? ` · latest you can leave <strong class="num">${esc(t.latestLeaveTime)}</strong>` : "");
@@ -328,6 +330,26 @@ function renderDecision(r) {
   $("warnings").innerHTML = warnings.map(w => `<span class="warn">${esc(w)}</span>`).join("");
 }
 
+// "2026-12-10" -> "Thu 10.12."
+function day(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  const weekday = new Date(y, m - 1, d).toLocaleDateString("en-GB", { weekday: "short" });
+  return `${weekday} ${String(d).padStart(2, "0")}.${String(m).padStart(2, "0")}.`;
+}
+
+// shown instead of the on-time check when there is nothing to check
+function schoolStatus(s) {
+  if (!s) return "";
+  const next = `<strong class="num">${esc(day(s.nextSchoolDay))}</strong>`;
+  if (s.offReason === "holidays") {
+    return `Holidays until <strong class="num">${esc(day(s.holidaysUntil))}</strong> · delay log paused`;
+  }
+  if (s.offReason === "weekend") return `No school today · next school day ${next}`;
+  if (s.beforeCheck) return `On-time check from <strong class="num">${esc(s.checkFrom)}</strong>`;
+  if (!s.beforeStart) return `School started at ${esc(s.schoolStart)} · next check ${next} morning`;
+  return "";
+}
+
 const SHOWN_ROUTES = 2;
 let showAllRoutes = false;
 
@@ -341,7 +363,7 @@ function renderHome(w) {
   $("homeLeave").innerHTML = w.leaveInMinutes == null ? "" :
     (w.leaveInMinutes <= 0 ? "<strong>Leave now</strong>" : `Leave in <strong class="num">${w.leaveInMinutes} min</strong>`) +
     ` · arrive home <strong class="num">${esc(w.arrivalTime)}</strong> · ${w.travelMinutes} min on the way`;
-  $("homeInfo").innerHTML = `Way home until <strong class="num">${esc(w.untilTime)}</strong>`;
+  $("homeInfo").innerHTML = schoolStatus(data?.school) || `Way home until <strong class="num">${esc(w.untilTime)}</strong>`;
   $("homeSteps").innerHTML = w.steps.map(s => `<li>
       <span class="num">${esc(s.time)}</span>${badge(s.line)}<span>${esc(s.stop)}</span>${s.delayMinutes > 0 ? delayPill(s.delayMinutes) : ""}
     </li>`).join("");

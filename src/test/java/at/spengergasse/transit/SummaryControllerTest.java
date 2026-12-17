@@ -8,8 +8,11 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -23,6 +26,9 @@ class SummaryControllerTest {
 
     @Autowired
     MockMvc mvc;
+
+    @Autowired
+    SummaryController controller;
 
     @MockitoBean
     LiveDepartures live;
@@ -92,5 +98,21 @@ class SummaryControllerTest {
                 .andExpect(jsonPath("$.nearSchool").isEmpty())
                 .andExpect(jsonPath("$.worstLineOfWeek").value("No delays logged yet"))
                 .andExpect(jsonPath("$.recommendedRoute.recommended").value("No connection in the live feed right now"));
+    }
+
+    private static ZonedDateTime at(int year, int month, int day, int hour) {
+        return ZonedDateTime.of(year, month, day, hour, 0, 0, 0, ZoneId.of("Europe/Vienna"));
+    }
+
+    @Test
+    void schoolStatusCoversMorningsAfternoonsWeekendsAndHolidays() {
+        assertThat(controller.school(at(2026, 12, 9, 7)))      // Wednesday morning
+                .isEqualTo(new SummaryController.School(true, null, null, "06:00", "08:00", false, true, "2026-12-10"));
+        assertThat(controller.school(at(2026, 12, 9, 2)).beforeCheck()).isTrue();    // the night before
+        assertThat(controller.school(at(2026, 12, 9, 15)).beforeStart()).isFalse();
+        assertThat(controller.school(at(2026, 12, 12, 10)))    // Saturday
+                .isEqualTo(new SummaryController.School(false, "weekend", null, "06:00", "08:00", false, false, "2026-12-14"));
+        assertThat(controller.school(at(2026, 12, 27, 10)))    // Sunday in the Christmas holidays
+                .isEqualTo(new SummaryController.School(false, "holidays", "2027-01-06", "06:00", "08:00", false, false, "2027-01-07"));
     }
 }

@@ -87,6 +87,7 @@ public class CommutePlanner {
     private final int walkToMartinstrasse;
     private final int walkFromReinprechtsdorfer;
     private final int walkFromMatzleinsdorf;
+    private final LocalTime checkFrom;
     private final LocalTime schoolStart;
     private final SchoolCalendar calendar;
 
@@ -94,12 +95,14 @@ public class CommutePlanner {
                           @Value("${transit.walk.home-to-martinstrasse}") int walkToMartinstrasse,
                           @Value("${transit.walk.reinprechtsdorfer-to-school}") int walkFromReinprechtsdorfer,
                           @Value("${transit.walk.matzleinsdorf-to-school}") int walkFromMatzleinsdorf,
+                          @Value("${transit.ontime-check-from}") LocalTime checkFrom,
                           @Value("${transit.school-start}") LocalTime schoolStart,
                           SchoolCalendar calendar) {
         this.walkToMichelbeuern = walkToMichelbeuern;
         this.walkToMartinstrasse = walkToMartinstrasse;
         this.walkFromReinprechtsdorfer = walkFromReinprechtsdorfer;
         this.walkFromMatzleinsdorf = walkFromMatzleinsdorf;
+        this.checkFrom = checkFrom;
         this.schoolStart = schoolStart;
         this.calendar = calendar;
     }
@@ -162,7 +165,8 @@ public class CommutePlanner {
     }
 
     private OnTime onTime(ZonedDateTime now, List<Departure> live, Plan best) {
-        if (!calendar.isSchoolDay(now.toLocalDate()) || !now.toLocalTime().isBefore(schoolStart)) {
+        LocalTime time = now.toLocalTime();
+        if (!calendar.isSchoolDay(now.toLocalDate()) || time.isBefore(checkFrom) || !time.isBefore(schoolStart)) {
             return null;
         }
         int minutesLeft = (int) Duration.between(now.toLocalTime(), schoolStart).toMinutes();
