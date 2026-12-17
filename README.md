@@ -4,7 +4,7 @@ Every morning the same question: U6 from Michelbeuern or 40/41 to Währinger Str
 
 **Live:** https://schulweg-roulette.onrender.com
 
-Add `?demo` to the address (https://schulweg-roulette.onrender.com/?demo) to see the on-time check and a disruption with sample data. Normally they only show up on school mornings before 08:00 and while something is actually disrupted. After 08:00, when the way home is on top, the demo keeps the way-to-school card visible below it.
+Add `?demo` to the address (https://schulweg-roulette.onrender.com/?demo) to see the on-time check and a disruption with sample data. The real on-time check only runs on school mornings from 06:00 to 08:00. From 08:00 to 20:00 the dashboard shows the way home, and outside the check it says when the next one is, or that it's the weekend or the holidays. In demo mode the way-to-school card stays visible below the way home.
 
 What it does:
 
@@ -19,7 +19,7 @@ What it does:
 
 Planned:
 
-- a status line instead of an empty box when there's nothing to check: when the next on-time check is, or that it's the weekend or the holidays
+- statistics to click through: the worst line of the week or of the month, when my lines are late the most (by weekday and hour), and how often each of my routes really was the fastest
 - departures for every stop in Vienna: search for any stop and see its live departures, not just the ones on my way to school
 
 ![Dashboard](docs/dashboard.png)
@@ -42,9 +42,9 @@ Checks both ways to school leg by leg against the live departures and picks the 
 
 ### Will I make it by 08:00?
 
-On school mornings before 08:00 the dashboard says whether the recommended connection gets me to school on time, how many minutes I have to spare and the latest time I can still leave. Green when there's time, amber with less than 3 minutes to spare, red when I'd be late. The school start is a setting (`TRANSIT_SCHOOL_START`).
+On school mornings from 06:00 until 08:00 the dashboard says whether the recommended connection gets me to school on time, how many minutes I have to spare and the latest time I can still leave. Green when there's time, amber with less than 3 minutes to spare, red when I'd be late. The school start and when the check starts are settings (`TRANSIT_SCHOOL_START`, `TRANSIT_ONTIME_CHECK_FROM`).
 
-There's no check on weekends and in the school holidays.
+There's no check on weekends and in the school holidays. Whenever there's nothing to check, a grey line says when the next check is, or that it's the weekend or the holidays.
 
 ### Way home
 
@@ -274,6 +274,9 @@ docker run -p 8080:8080 schulweg-roulette
       "lines": ["U6"], "since": "2026-12-09T07:02:00+01:00" }
   ],
   "disruptionLines": ["U6", "40", "41", "6", "18", "1", "59A"],
+  "school": { "schoolDay": true, "offReason": null, "holidaysUntil": null,
+              "checkFrom": "06:00", "schoolStart": "08:00", "beforeCheck": false, "beforeStart": false,
+              "nextSchoolDay": "2026-12-09" },
   "liveDataAvailable": true,
   "updatedAt": "2026-12-08T14:43:07Z"
 }
@@ -283,6 +286,7 @@ docker run -p 8080:8080 schulweg-roulette
 - `wayHome` is filled from school start until 20:00, otherwise `null`. Its `minutes` count from now, waiting at school included; `travelMinutes` and each connection's `minutes` count from leaving school.
 - `nearSchool` groups the school-area stops by name for the next hour: one row per line and direction, with up to 3 countdowns.
 - `disruptions` is `null` when the Wiener Linien traffic info can't be reached (unknown, not "all clear").
+- `school.offReason` is `weekend` or `holidays` on days without school. `school.beforeCheck` is true on a school day before the on-time check starts.
 - `GET /api/health` returns `{"status":"ok"}` without calling Wiener Linien. Use it for keep-alive pings.
 - Live data is cached for 20 s, so any number of open dashboards cost one request per upstream API.
 - If the Wiener Linien API is down, `/api/summary` still returns 200 with `liveDataAvailable: false` and the leaderboard.
@@ -300,6 +304,7 @@ docker run -p 8080:8080 schulweg-roulette
 | `TRANSIT_COMMUTE_STOPS` | `4605,146,4604,396,1696` | RBL numbers                         |
 | `TRANSIT_SCHOOL_STOPS`  | see `application.properties` | RBL numbers, in display order   |
 | `TRANSIT_OEBB_STATION`  | `1290501`          | ÖBB station ID; empty = no trains         |
+| `TRANSIT_ONTIME_CHECK_FROM` | `06:00`        | the "will I make it?" check starts then   |
 | `TRANSIT_SCHOOL_START`  | `08:00`            | for the "will I make it?" check; the way home starts then |
 | `TRANSIT_HOME_MODE_UNTIL` | `20:00`          | the way home shows until this time        |
 | `TRANSIT_HOME_STOPS`    | see `application.properties` | RBL numbers for the way home    |
