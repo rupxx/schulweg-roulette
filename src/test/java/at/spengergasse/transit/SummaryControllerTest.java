@@ -107,11 +107,12 @@ class SummaryControllerTest {
     @Test
     void schoolStatusCoversMorningsAfternoonsWeekendsAndHolidays() {
         assertThat(controller.school(at(2026, 12, 9, 7)))      // Wednesday morning
-                .isEqualTo(new SummaryController.School(true, null, null, "08:00", true, "2026-12-10"));
+                .isEqualTo(new SummaryController.School(true, null, null, "06:00", "08:00", false, true, "2026-12-10"));
+        assertThat(controller.school(at(2026, 12, 9, 2)).beforeCheck()).isTrue();    // the night before
         assertThat(controller.school(at(2026, 12, 9, 15)).beforeStart()).isFalse();
         assertThat(controller.school(at(2026, 12, 12, 10)))    // Saturday
-                .isEqualTo(new SummaryController.School(false, "weekend", null, "08:00", false, "2026-12-14"));
+                .isEqualTo(new SummaryController.School(false, "weekend", null, "06:00", "08:00", false, false, "2026-12-14"));
         assertThat(controller.school(at(2026, 12, 27, 10)))    // Sunday in the Christmas holidays
-                .isEqualTo(new SummaryController.School(false, "holidays", "2027-01-06", "08:00", false, "2027-01-07"));
+                .isEqualTo(new SummaryController.School(false, "holidays", "2027-01-06", "06:00", "08:00", false, false, "2027-01-07"));
     }
 }

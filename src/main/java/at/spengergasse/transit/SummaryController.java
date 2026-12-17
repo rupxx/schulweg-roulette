@@ -38,6 +38,7 @@ public class SummaryController {
     private final List<Integer> schoolStops;
     private final List<Integer> homeStops;
     private final SchoolCalendar calendar;
+    private final LocalTime checkFrom;
     private final LocalTime schoolStart;
     private final List<String> disruptionLines;
 
@@ -47,6 +48,7 @@ public class SummaryController {
                              @Value("${transit.commute-stops}") List<Integer> commuteStops,
                              @Value("${transit.school-stops}") List<Integer> schoolStops,
                              @Value("${transit.home-stops}") List<Integer> homeStops,
+                             @Value("${transit.ontime-check-from}") LocalTime checkFrom,
                              @Value("${transit.school-start}") LocalTime schoolStart,
                              @Value("${transit.disruption-lines}") List<String> disruptionLines) {
         this.live = live;
@@ -58,6 +60,7 @@ public class SummaryController {
         this.schoolStops = schoolStops;
         this.homeStops = homeStops;
         this.calendar = calendar;
+        this.checkFrom = checkFrom;
         this.schoolStart = schoolStart;
         this.disruptionLines = disruptionLines;
     }
@@ -78,10 +81,11 @@ public class SummaryController {
 
     /**
      * What today is for the commute. {@code offReason} is "weekend" or "holidays" on days without school,
-     * {@code holidaysUntil} the last day of the current holidays, dates as ISO strings.
+     * {@code holidaysUntil} the last day of the current holidays, dates as ISO strings. {@code beforeCheck}: a school day,
+     * but too early for the on-time check, which starts at {@code checkFrom}.
      */
     public record School(boolean schoolDay, String offReason, String holidaysUntil,
-                         String schoolStart, boolean beforeStart, String nextSchoolDay) {
+                         String checkFrom, String schoolStart, boolean beforeCheck, boolean beforeStart, String nextSchoolDay) {
     }
 
     School school(ZonedDateTime now) {
@@ -92,7 +96,9 @@ public class SummaryController {
                 schoolDay,
                 schoolDay ? null : holidaysUntil != null ? "holidays" : "weekend",
                 holidaysUntil,
+                checkFrom.toString(),
                 schoolStart.toString(),
+                schoolDay && now.toLocalTime().isBefore(checkFrom),
                 now.toLocalTime().isBefore(schoolStart),
                 calendar.nextSchoolDay(today).toString());
     }
