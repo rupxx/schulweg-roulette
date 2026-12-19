@@ -16,6 +16,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 @DataJpaTest
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -67,6 +68,19 @@ class DelayCollectorTest {
         assertThat(board).containsExactly(
                 new LineStats("59A", 4.5, 2L, 6),
                 new LineStats("U6", 2.0, 1L, 2));
+    }
+
+    @Test
+    void delaysForTheHeatmapOnlyCoverTheChosenLinesAndPeriod() {
+        Instant now = Instant.now();
+        repository.saveAll(List.of(
+                new DelayRecord("59A", "Oper", now.minus(Duration.ofHours(1)), 6, now),
+                new DelayRecord("12A", "Eichenstraße", now.minus(Duration.ofHours(1)), 3, now),
+                new DelayRecord("U6", "Siebenhirten", now.minus(Duration.ofDays(9)), 30, now)));
+
+        assertThat(repository.delaysSince(now.minus(Duration.ofDays(7)), List.of("59A", "U6")))
+                .extracting(DelayPoint::line, DelayPoint::delayMinutes)
+                .containsExactly(tuple("59A", 6));
     }
 
     @Test
