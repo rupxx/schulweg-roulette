@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -22,6 +23,13 @@ public interface DelayRecordRepository extends JpaRepository<DelayRecord, Long> 
             order by avg(d.maxDelayMinutes) desc, count(d) desc
             """)
     List<LineStats> leaderboard(Instant since);
+
+    @Query("""
+            select new at.spengergasse.transit.DelayPoint(d.lineName, d.plannedTime, d.maxDelayMinutes)
+            from DelayRecord d
+            where d.plannedTime >= :since and d.lineName in :lines
+            """)
+    List<DelayPoint> delaysSince(Instant since, Collection<String> lines);
 
     @Transactional
     @Modifying
