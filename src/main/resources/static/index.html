@@ -141,6 +141,7 @@
   .worst { font-size: 18px; font-weight: 600; margin: -6px 0 14px; }
   .worst span { color: var(--red); }
   .chart-box { position: relative; }
+  .refreshing { opacity: .5; transition: opacity .2s; }
 
   footer { color: var(--muted); font-size: 12px; margin-top: 8px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
   footer a { color: var(--muted); }
@@ -238,8 +239,11 @@
     <div class="stations" id="stations"><div class="empty">Loading…</div></div>
   </section>
 
-  <section class="card">
-    <h2>Worst line of the week</h2>
+  <section class="card" id="statsCard">
+    <div class="board-head">
+      <h2 id="statsTitle">Worst line of the week</h2>
+      <div class="chips" id="periodChips" role="group" aria-label="Period"></div>
+    </div>
     <div class="worst" id="worst">–</div>
     <div class="stats">
       <div class="chart-box" id="chartBox" style="display:none"><canvas id="chart" aria-label="Average delay per line, last 7 days" role="img"></canvas></div>
@@ -254,7 +258,7 @@
   </section>
 
   <footer>
-    <span>Delays ≥ 1 min logged every 3 min · avg over delayed trips, last 7 days</span>
+    <span>Delays ≥ 1 min logged every 3 min on school days · avg over delayed trips</span>
     <span>Data: <a href="https://www.data.gv.at/katalog/dataset/wiener-linien-echtzeitdaten-via-datendrehscheibe-wien" rel="noopener">Wiener Linien OGD</a> (CC BY 4.0) · S-Bahn: ÖBB</span>
   </footer>
 </div>
@@ -266,6 +270,8 @@ const isBus = l => /^\d+[AB]$/.test(l);
 const isTrain = l => /^(S|R|REX|CJX)\d*$/.test(l);
 const MODES = { "All": () => true, "Bus": isBus, "Tram": l => !isBus(l) && !isTrain(l), "Trains": isTrain };
 const TOP_LINES = 10;
+const PERIODS = { "7 days": 7, "30 days": 30 };
+const STATS_REFRESH_MS = 5 * 60_000;
 const UBAHN = { U1: "#E3000F", U2: "#A862A4", U3: "#EF7C00", U4: "#00963F", U5: "#008F95", U6: "#9D6830" };
 
 let data = null;
@@ -274,6 +280,9 @@ let filter = "All";
 let mode = "All";
 let showAllStats = false;
 let chart = null;
+let period = "7 days";
+let stats = null;     // /api/stats for the chosen period
+let board = [];       // leaderboard on screen, for the chart tooltip
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -421,6 +430,7 @@ function renderChips() {
     `<button class="chip" type="button" aria-pressed="${name === active}" data-filter="${esc(name)}">${esc(name)}</button>`).join("");
   $("chips").innerHTML = chips(Object.keys(FILTERS), filter);
   $("areaChips").innerHTML = chips(Object.keys(MODES), mode);
+  $("periodChips").innerHTML = chips(Object.keys(PERIODS), period);
 }
 
 function renderBoard() {
@@ -465,11 +475,27 @@ function renderStations() {
     `<div class="empty">${data.liveDataAvailable ? "Nothing departing in the next hour" : "Live data unavailable"}</div>`;
 }
 
+async function loadStats() {
+  $("statsCard").classList.add("refreshing");
+  try {
+    const res = await fetch(`/api/stats?days=${PERIODS[period]}`, { cache: "no-store" });
+    if (!res.ok) throw new Error(res.status);
+    stats = await res.json();
+    renderStats();
+  } catch (e) {
+    // keep showing the last numbers
+  } finally {
+    $("statsCard").classList.remove("refreshing");
+  }
+}
+
 function renderStats() {
-  const board = data.leaderboard;
+  // the summary brings this week's board; other periods come from /api/stats
+  board = stats?.days === PERIODS[period] ? stats.leaderboard : PERIODS[period] === 7 ? data?.leaderboard ?? [] : board;
+  $("statsTitle").textContent = `Worst line of the ${PERIODS[period] === 7 ? "week" : "month"}`;
   $("worst").innerHTML = board.length
     ? `<span>${esc(board[0].line)}</span> · +${board[0].avgDelay.toFixed(1)} min average`
-    : esc(data.worstLineOfWeek);
+    : "No delays logged yet";
 
   const rows = showAllStats ? board : board.slice(0, TOP_LINES);
   $("leaderboard").innerHTML = board.length
@@ -488,6 +514,7 @@ function renderStats() {
     return;
   }
   $("chartBox").style.display = "";
+  $("chart").setAttribute("aria-label", `Average delay per line, last ${PERIODS[period]} days`);
   const top = board.slice(0, TOP_LINES);
   $("chartBox").style.height = `${top.length * 34 + 36}px`;
 
@@ -513,7 +540,7 @@ function renderStats() {
           titleFont: { family: "ui-monospace, Menlo, Consolas, monospace" },
           callbacks: {
             label: ctx => {
-              const s = data.leaderboard[ctx.dataIndex];
+              const s = board[ctx.dataIndex];
               return [`+${s.avgDelay.toFixed(1)} min avg`, `${s.delayedTrips} delayed trips`, `worst +${s.worstSingleDelay} min`];
             }
           }
@@ -603,6 +630,14 @@ $("areaChips").addEventListener("click", e => {
   renderStations();
 });
 
+$("periodChips").addEventListener("click", e => {
+  const btn = e.target.closest("[data-filter]");
+  if (!btn || btn.dataset.filter === period) return;
+  period = btn.dataset.filter;
+  renderChips();
+  loadStats();
+});
+
 $("statsMore").addEventListener("click", e => {
   if (!e.target.closest("#toggleStats")) return;
   showAllStats = !showAllStats;
@@ -622,6 +657,8 @@ setInterval(() => { renderBoard(); renderStations(); }, 15_000);
 
 renderChips();
 load();
+loadStats();
+setInterval(loadStats, STATS_REFRESH_MS);
 schedule();
 </script>
 </body>
