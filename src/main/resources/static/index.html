@@ -144,6 +144,7 @@
   .refreshing { opacity: .5; transition: opacity .2s; }
 
   /* delay heatmap: one red hue, lighter = later (validated as an ordinal ramp on the card) */
+  .heat-lines { margin: -4px 0 12px; }
   .heat { display: grid; grid-template-columns: 34px repeat(13, minmax(0, 1fr)); gap: 2px; }
   .heat-hour { font: 11px var(--mono); color: var(--muted); text-align: center; padding-bottom: 2px; }
   .heat-day { font-size: 12px; color: var(--muted); align-self: center; }
@@ -259,6 +260,7 @@
     </div>
     <div id="tabHeat" hidden>
       <h2 id="heatTitle">When my lines are late</h2>
+      <div class="chips heat-lines" id="heatLines" role="group" aria-label="Line"></div>
       <div class="heat" id="heat"></div>
     </div>
     <div id="tabWorst">
@@ -306,6 +308,7 @@ let showAllStats = false;
 let chart = null;
 let period = "7 days";
 let tab = "Worst lines";
+let heatLine = null;  // null = all my lines
 let stats = null;     // /api/stats for the chosen period
 let board = [];       // leaderboard on screen, for the chart tooltip
 
@@ -505,7 +508,8 @@ function renderStations() {
 async function loadStats() {
   $("statsCard").classList.add("refreshing");
   try {
-    const res = await fetch(`/api/stats?days=${PERIODS[period]}`, { cache: "no-store" });
+    const line = heatLine ? `&line=${encodeURIComponent(heatLine)}` : "";
+    const res = await fetch(`/api/stats?days=${PERIODS[period]}${line}`, { cache: "no-store" });
     if (!res.ok) throw new Error(res.status);
     stats = await res.json();
     renderStats();
@@ -591,6 +595,10 @@ const hourRange = h => `${String(h).padStart(2, "0")}:00–${String(h).padStart(
 
 function renderHeat() {
   if (!stats) return;
+  $("heatLines").innerHTML = ["All my lines", ...stats.myLines].map(name => {
+    const active = name === (heatLine ?? "All my lines");
+    return `<button class="chip" type="button" aria-pressed="${active}" data-line="${esc(name)}">${esc(name)}</button>`;
+  }).join("");
   const who = stats.heatmapLine ?? "my lines";
   $("heatTitle").textContent = `When ${who} ${stats.heatmapLine ? "is" : "are"} late · avg delay by weekday and hour, last ${stats.days} days`;
   if (!stats.heatmap.length) {
@@ -692,6 +700,15 @@ $("statTabs").addEventListener("click", e => {
   if (!btn) return;
   tab = btn.dataset.filter;
   renderChips();
+});
+
+$("heatLines").addEventListener("click", e => {
+  const btn = e.target.closest("[data-line]");
+  if (!btn) return;
+  const line = btn.dataset.line === "All my lines" ? null : btn.dataset.line;
+  if (line === heatLine) return;
+  heatLine = line;
+  loadStats();
 });
 
 $("periodChips").addEventListener("click", e => {
