@@ -143,6 +143,19 @@
   .chart-box { position: relative; }
   .refreshing { opacity: .5; transition: opacity .2s; }
 
+  /* delay heatmap: one red hue, lighter = later (validated as an ordinal ramp on the card) */
+  .heat { display: grid; grid-template-columns: 34px repeat(13, minmax(0, 1fr)); gap: 2px; }
+  .heat-hour { font: 11px var(--mono); color: var(--muted); text-align: center; padding-bottom: 2px; }
+  .heat-day { font-size: 12px; color: var(--muted); align-self: center; }
+  .heat-cell { height: 30px; border-radius: 2px; display: grid; place-items: center; font: 11px var(--mono); font-variant-numeric: tabular-nums; color: #fff; }
+  .heat-cell.none { background: var(--bg); }
+  .heat-cell.b0 { background: #b02a2d; }
+  .heat-cell.b1 { background: #d93539; }
+  .heat-cell.b2 { background: #f45a56; color: #141619; }
+  .heat-cell.b3 { background: #ff847d; color: #141619; }
+  .heat-cell.b4 { background: #ffaea7; color: #141619; }
+  .heat-cell[data-key]:hover, .heat-cell[data-key]:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+
   footer { color: var(--muted); font-size: 12px; margin-top: 8px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
   footer a { color: var(--muted); }
 
@@ -241,9 +254,15 @@
 
   <section class="card" id="statsCard">
     <div class="board-head">
-      <h2 id="statsTitle">Worst line of the week</h2>
+      <div class="chips" id="statTabs" role="group" aria-label="Statistics"></div>
       <div class="chips" id="periodChips" role="group" aria-label="Period"></div>
     </div>
+    <div id="tabHeat" hidden>
+      <h2 id="heatTitle">When my lines are late</h2>
+      <div class="heat" id="heat"></div>
+    </div>
+    <div id="tabWorst">
+    <h2 id="statsTitle">Worst line of the week</h2>
     <div class="worst" id="worst">–</div>
     <div class="stats">
       <div class="chart-box" id="chartBox" style="display:none"><canvas id="chart" aria-label="Average delay per line, last 7 days" role="img"></canvas></div>
@@ -254,6 +273,7 @@
       </table>
       <div id="statsMore"></div>
       </div>
+    </div>
     </div>
   </section>
 
@@ -272,6 +292,10 @@ const MODES = { "All": () => true, "Bus": isBus, "Tram": l => !isBus(l) && !isTr
 const TOP_LINES = 10;
 const PERIODS = { "7 days": 7, "30 days": 30 };
 const STATS_REFRESH_MS = 5 * 60_000;
+const TABS = { "Worst lines": "tabWorst", "When they're late": "tabHeat" };
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+const HOURS = Array.from({ length: 13 }, (_, i) => 6 + i);   // the collector runs 06:00-18:57
+const HEAT_STEPS = [2, 3, 4, 6];                              // avg delay bins: <2, <3, <4, <6, 6+ min
 const UBAHN = { U1: "#E3000F", U2: "#A862A4", U3: "#EF7C00", U4: "#00963F", U5: "#008F95", U6: "#9D6830" };
 
 let data = null;
@@ -281,6 +305,7 @@ let mode = "All";
 let showAllStats = false;
 let chart = null;
 let period = "7 days";
+let tab = "Worst lines";
 let stats = null;     // /api/stats for the chosen period
 let board = [];       // leaderboard on screen, for the chart tooltip
 
@@ -431,6 +456,8 @@ function renderChips() {
   $("chips").innerHTML = chips(Object.keys(FILTERS), filter);
   $("areaChips").innerHTML = chips(Object.keys(MODES), mode);
   $("periodChips").innerHTML = chips(Object.keys(PERIODS), period);
+  $("statTabs").innerHTML = chips(Object.keys(TABS), tab);
+  for (const [name, id] of Object.entries(TABS)) $(id).hidden = name !== tab;
 }
 
 function renderBoard() {
@@ -482,6 +509,7 @@ async function loadStats() {
     if (!res.ok) throw new Error(res.status);
     stats = await res.json();
     renderStats();
+    renderHeat();
   } catch (e) {
     // keep showing the last numbers
   } finally {
@@ -553,6 +581,35 @@ function renderStats() {
       }
     }
   });
+}
+
+const heatBin = avg => {
+  const i = HEAT_STEPS.findIndex(step => avg < step);
+  return i === -1 ? HEAT_STEPS.length : i;
+};
+const hourRange = h => `${String(h).padStart(2, "0")}:00–${String(h).padStart(2, "0")}:59`;
+
+function renderHeat() {
+  if (!stats) return;
+  const who = stats.heatmapLine ?? "my lines";
+  $("heatTitle").textContent = `When ${who} ${stats.heatmapLine ? "is" : "are"} late · avg delay by weekday and hour, last ${stats.days} days`;
+  if (!stats.heatmap.length) {
+    $("heat").innerHTML = `<div class="empty" style="grid-column: 1 / -1">No delays logged in the last ${stats.days} days</div>`;
+    return;
+  }
+  const cells = new Map(stats.heatmap.map(c => [`${c.weekday}-${c.hour}`, c]));
+  let html = "<span></span>" + HOURS.map(h => `<span class="heat-hour">${h}</span>`).join("");
+  WEEKDAYS.forEach((day, i) => {
+    html += `<span class="heat-day">${day}</span>`;
+    for (const h of HOURS) {
+      const c = cells.get(`${i + 1}-${h}`);
+      html += c
+        ? `<span class="heat-cell b${heatBin(c.avgDelay)}" tabindex="0" data-key="${i + 1}-${h}"
+             aria-label="${day} ${hourRange(h)}: +${c.avgDelay.toFixed(1)} min average, ${c.delayedTrips} delayed trips">${c.avgDelay.toFixed(1)}</span>`
+        : `<span class="heat-cell none" aria-label="${day} ${hourRange(h)}: no delayed trips"></span>`;
+    }
+  });
+  $("heat").innerHTML = html;
 }
 
 function setStatus(ok) {
@@ -628,6 +685,13 @@ $("areaChips").addEventListener("click", e => {
   mode = btn.dataset.filter;
   renderChips();
   renderStations();
+});
+
+$("statTabs").addEventListener("click", e => {
+  const btn = e.target.closest("[data-filter]");
+  if (!btn) return;
+  tab = btn.dataset.filter;
+  renderChips();
 });
 
 $("periodChips").addEventListener("click", e => {
