@@ -156,6 +156,15 @@
   .heat-cell.b3 { background: #ff847d; color: #141619; }
   .heat-cell.b4 { background: #ffaea7; color: #141619; }
   .heat-cell[data-key]:hover, .heat-cell[data-key]:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+  .heat-wrap { position: relative; }
+  .heat-tip {
+    position: absolute; z-index: 2; pointer-events: none; white-space: nowrap; transform: translate(-50%, calc(-100% - 6px));
+    background: #0D0F11; border: 1px solid var(--line); border-radius: 4px; padding: 6px 9px; font-size: 12px; color: var(--muted);
+  }
+  .heat-tip strong { display: block; color: var(--text); font: 600 14px var(--mono); }
+  .heat-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 12px; font-size: 12px; color: var(--muted); }
+  .heat-legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .heat-legend i { width: 14px; height: 14px; border-radius: 2px; display: inline-block; }
 
   footer { color: var(--muted); font-size: 12px; margin-top: 8px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
   footer a { color: var(--muted); }
@@ -261,7 +270,11 @@
     <div id="tabHeat" hidden>
       <h2 id="heatTitle">When my lines are late</h2>
       <div class="chips heat-lines" id="heatLines" role="group" aria-label="Line"></div>
-      <div class="heat" id="heat"></div>
+      <div class="heat-wrap">
+        <div class="heat" id="heat"></div>
+        <div class="heat-tip" id="heatTip" hidden></div>
+      </div>
+      <div class="heat-legend" id="heatLegend"></div>
     </div>
     <div id="tabWorst">
     <h2 id="statsTitle">Worst line of the week</h2>
@@ -620,6 +633,27 @@ function renderHeat() {
   $("heat").innerHTML = html;
 }
 
+function renderHeatLegend() {
+  const bins = ["+1–2", "+2–3", "+3–4", "+4–6", "+6 or more"];
+  $("heatLegend").innerHTML = "<span>avg delay of delayed trips, min:</span>" +
+    bins.map((label, i) => `<span><i class="heat-cell b${i}"></i>${label}</span>`).join("") +
+    '<span><i class="heat-cell none"></i>no delays logged</span>';
+}
+
+// one tooltip for the whole grid, on hover and keyboard focus; the value leads
+function showHeatTip(cell) {
+  const c = stats?.heatmap.find(x => `${x.weekday}-${x.hour}` === cell?.dataset.key);
+  const tip = $("heatTip");
+  if (!c) { tip.hidden = true; return; }
+  const value = document.createElement("strong");
+  value.textContent = `+${c.avgDelay.toFixed(1)} min avg`;
+  tip.replaceChildren(value,
+    document.createTextNode(`${c.delayedTrips} delayed trips · ${WEEKDAYS[c.weekday - 1]} ${hourRange(c.hour)}`));
+  tip.style.left = `${cell.offsetLeft + cell.offsetWidth / 2}px`;
+  tip.style.top = `${cell.offsetTop}px`;
+  tip.hidden = false;
+}
+
 function setStatus(ok) {
   const s = $("status");
   s.classList.toggle("offline", !ok);
@@ -702,6 +736,11 @@ $("statTabs").addEventListener("click", e => {
   renderChips();
 });
 
+$("heat").addEventListener("pointerover", e => showHeatTip(e.target.closest("[data-key]")));
+$("heat").addEventListener("pointerleave", () => { $("heatTip").hidden = true; });
+$("heat").addEventListener("focusin", e => showHeatTip(e.target.closest("[data-key]")));
+$("heat").addEventListener("focusout", () => { $("heatTip").hidden = true; });
+
 $("heatLines").addEventListener("click", e => {
   const btn = e.target.closest("[data-line]");
   if (!btn) return;
@@ -737,6 +776,7 @@ document.addEventListener("visibilitychange", () => {
 setInterval(() => { renderBoard(); renderStations(); }, 15_000);
 
 renderChips();
+renderHeatLegend();
 load();
 loadStats();
 setInterval(loadStats, STATS_REFRESH_MS);
