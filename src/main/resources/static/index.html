@@ -157,6 +157,9 @@
   .heat-cell.b4 { background: #ffaea7; color: #141619; }
   .heat-cell[data-key]:hover, .heat-cell[data-key]:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
   .heat-wrap { position: relative; }
+  .heat-summary { font-size: 14px; color: var(--muted); margin: -4px 0 12px; }
+  .heat-summary strong { color: var(--text); font-weight: 600; }
+  .heat-table { margin-top: 12px; max-height: 320px; overflow-y: auto; }
   .heat-tip {
     position: absolute; z-index: 2; pointer-events: none; white-space: nowrap; transform: translate(-50%, calc(-100% - 6px));
     background: #0D0F11; border: 1px solid var(--line); border-radius: 4px; padding: 6px 9px; font-size: 12px; color: var(--muted);
@@ -270,11 +273,14 @@
     <div id="tabHeat" hidden>
       <h2 id="heatTitle">When my lines are late</h2>
       <div class="chips heat-lines" id="heatLines" role="group" aria-label="Line"></div>
+      <div class="heat-summary" id="heatSummary"></div>
       <div class="heat-wrap">
         <div class="heat" id="heat"></div>
         <div class="heat-tip" id="heatTip" hidden></div>
       </div>
       <div class="heat-legend" id="heatLegend"></div>
+      <button class="chip more" type="button" id="heatTableToggle" aria-expanded="false">Show as table</button>
+      <div class="heat-table table-scroll" id="heatTable" hidden></div>
     </div>
     <div id="tabWorst">
     <h2 id="statsTitle">Worst line of the week</h2>
@@ -614,6 +620,8 @@ function renderHeat() {
   }).join("");
   const who = stats.heatmapLine ?? "my lines";
   $("heatTitle").textContent = `When ${who} ${stats.heatmapLine ? "is" : "are"} late · avg delay by weekday and hour, last ${stats.days} days`;
+  renderHeatSummary();
+  renderHeatTable();
   if (!stats.heatmap.length) {
     $("heat").innerHTML = `<div class="empty" style="grid-column: 1 / -1">No delays logged in the last ${stats.days} days</div>`;
     return;
@@ -631,6 +639,29 @@ function renderHeat() {
     }
   });
   $("heat").innerHTML = html;
+}
+
+// the worst and the mildest hour, from hours with at least 3 delayed trips so one bad bus doesn't decide it
+const HEAT_MIN_TRIPS = 3;
+function renderHeatSummary() {
+  const solid = stats.heatmap.filter(c => c.delayedTrips >= HEAT_MIN_TRIPS);
+  if (solid.length < 2) { $("heatSummary").innerHTML = ""; return; }
+  const byDelay = [...solid].sort((a, b) => b.avgDelay - a.avgDelay || b.delayedTrips - a.delayedTrips);
+  const slot = c => `<strong>${WEEKDAYS[c.weekday - 1]} ${String(c.hour).padStart(2, "0")}:00</strong>`;
+  const worst = byDelay[0], mildest = byDelay[byDelay.length - 1];
+  $("heatSummary").innerHTML = `Worst: ${slot(worst)} +${worst.avgDelay.toFixed(1)} min on average · ` +
+    `mildest: ${slot(mildest)} +${mildest.avgDelay.toFixed(1)} min`;
+}
+
+// the same numbers without colors, worst first
+function renderHeatTable() {
+  const rows = [...stats.heatmap].sort((a, b) => b.avgDelay - a.avgDelay || b.delayedTrips - a.delayedTrips);
+  $("heatTable").innerHTML = `<table>
+    <thead><tr><th>Day</th><th>Hour</th><th class="r">Avg delay</th><th class="r">Delayed trips</th></tr></thead>
+    <tbody>${rows.map(c => `<tr>
+      <td>${WEEKDAYS[c.weekday - 1]}</td><td class="num">${hourRange(c.hour)}</td>
+      <td class="r num">+${c.avgDelay.toFixed(1)}m</td><td class="r num">${c.delayedTrips}</td></tr>`).join("")}</tbody>
+  </table>`;
 }
 
 function renderHeatLegend() {
@@ -740,6 +771,13 @@ $("heat").addEventListener("pointerover", e => showHeatTip(e.target.closest("[da
 $("heat").addEventListener("pointerleave", () => { $("heatTip").hidden = true; });
 $("heat").addEventListener("focusin", e => showHeatTip(e.target.closest("[data-key]")));
 $("heat").addEventListener("focusout", () => { $("heatTip").hidden = true; });
+
+$("heatTableToggle").addEventListener("click", () => {
+  const show = $("heatTable").hidden;
+  $("heatTable").hidden = !show;
+  $("heatTableToggle").setAttribute("aria-expanded", show);
+  $("heatTableToggle").textContent = show ? "Hide table" : "Show as table";
+});
 
 $("heatLines").addEventListener("click", e => {
   const btn = e.target.closest("[data-line]");
