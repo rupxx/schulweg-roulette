@@ -15,11 +15,12 @@ What it does:
 - knows the Viennese school holidays: no on-time check and no delay logging then
 - station display for the stops around school, including the S-Bahn at Matzleinsdorfer Platz
 - logs every delayed trip on school days and ranks the lines by average delay → "worst line of the week" (or of the month)
+- a heatmap of when my lines are late, by weekday and hour
 - iPhone widget (Scriptable) and an Android widget
 
 Planned:
 
-- more statistics to click through: when my lines are late the most (by weekday and hour), and how often each of my routes really was the fastest
+- route record: how often each of my routes really was the fastest
 - departures for every stop in Vienna: search for any stop and see its live departures, not just the ones on my way to school
 
 ![Dashboard](docs/dashboard.png)
@@ -65,6 +66,10 @@ A station display for every stop near school, including the S-Bahn at Matzleinsd
 ### Worst line of the week
 
 On school days the app checks every tracked line every 3 minutes and logs each trip that's at least a minute late. The dashboard ranks the lines by their average delay over the last 7 days, with a chart, the number of delayed trips and the worst single delay. Switch to 30 days for the worst line of the month. Records older than 30 days are deleted.
+
+### When my lines are late
+
+The second tab of the statistics card is a heatmap from the same delay log: weekdays down, hours 06–18 across, each cell the average delay of the delayed trips planned in that hour. Lighter red means later. It covers all my lines (`TRANSIT_DISRUPTION_LINES`) or one of them, over the last 7 or 30 days. Above it, the worst and the mildest hour (only hours with at least 3 delayed trips count). Hover or tab to a cell for the numbers, or show the whole thing as a table.
 
 ### School holidays
 
@@ -287,7 +292,7 @@ docker run -p 8080:8080 schulweg-roulette
 - `nearSchool` groups the school-area stops by name for the next hour: one row per line and direction, with up to 3 countdowns.
 - `disruptions` is `null` when the Wiener Linien traffic info can't be reached (unknown, not "all clear").
 - `school.offReason` is `weekend` or `holidays` on days without school. `school.beforeCheck` is true on a school day before the on-time check starts.
-- `GET /api/stats?days=30` returns the leaderboard for the last 1 to 30 days (7 by default) as `{ "days": 30, "leaderboard": [...] }`.
+- `GET /api/stats?days=30&line=59A` returns the leaderboard for the last 1 to 30 days (7 by default), plus the heatmap: `heatmap` is a list of `{ "weekday": 1, "hour": 7, "avgDelay": 3.4, "delayedTrips": 12 }` (weekday 1 = Monday) for `line`, or for all of `myLines` without it.
 - `GET /api/health` returns `{"status":"ok"}` without calling Wiener Linien. Use it for keep-alive pings.
 - Live data is cached for 20 s, so any number of open dashboards cost one request per upstream API.
 - If the Wiener Linien API is down, `/api/summary` still returns 200 with `liveDataAvailable: false` and the leaderboard.
