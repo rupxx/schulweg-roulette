@@ -8,7 +8,6 @@ import org.springframework.web.client.RestClient;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
-import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -19,28 +18,27 @@ import java.util.List;
 public class DisruptionClient {
 
     private static final DateTimeFormatter WL_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSZ");
-    private static final Duration CACHE_TTL = Duration.ofMinutes(1);
 
     private final RestClient http;
     private final List<String> lines;
 
-    private List<Disruption> cached = List.of();
-    private Instant cachedAt = Instant.EPOCH;
+    private final TimedCache<List<Disruption>> cache = new TimedCache<>(Duration.ofMinutes(1), Duration.ofMinutes(1));
 
     public DisruptionClient(RestClient.Builder builder,
                             @Value("${transit.api-base-url}") String baseUrl,
                             @Value("${transit.disruption-lines}") List<String> lines) {
         var requestFactory = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build());
-        requestFactory.setReadTimeout(Duration.ofSeconds(10));
+        requestFactory.setReadTimeout(Duration.ofSeconds(5));
         this.http = builder.baseUrl(baseUrl).requestFactory(requestFactory).build();
         this.lines = lines;
     }
 
-    public synchronized List<Disruption> current() {
-        if (Instant.now().isBefore(cachedAt.plus(CACHE_TTL))) {
-            return cached;
-        }
+    public List<Disruption> current() {
+        return cache.get(this::request);
+    }
+
+    private List<Disruption> request() {
         JsonNode body = http.get()
                 .uri(uri -> uri.path("/ogd_realtime/trafficInfoList")
                         .queryParam("relatedLine", lines.toArray())
@@ -51,9 +49,7 @@ public class DisruptionClient {
         if (body == null || body.path("message").path("messageCode").asInt(-1) != 1) {
             throw new IllegalStateException("Wiener Linien traffic info unavailable");
         }
-        cached = parse(body, OffsetDateTime.now());
-        cachedAt = Instant.now();
-        return cached;
+        return parse(body, OffsetDateTime.now());
     }
 
     static List<Disruption> parse(JsonNode root, OffsetDateTime now) {

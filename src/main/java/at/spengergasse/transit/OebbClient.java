@@ -11,7 +11,6 @@ import org.springframework.web.util.HtmlUtils;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -31,7 +30,6 @@ public class OebbClient {
 
     private static final ZoneId VIENNA = ZoneId.of("Europe/Vienna");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
-    private static final Duration CACHE_TTL = Duration.ofSeconds(20);
     private static final String TRAINS_ONLY = "0000110000000000"; // regional + S-Bahn; trams/buses come from WL
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -39,8 +37,7 @@ public class OebbClient {
     private final String stationId;
     private final String stopName;
 
-    private List<Departure> cached = List.of();
-    private Instant cachedAt = Instant.EPOCH;
+    private final TimedCache<List<Departure>> cache = new TimedCache<>(Duration.ofSeconds(20), Duration.ofMinutes(1));
 
     public OebbClient(RestClient.Builder builder,
                       @Value("${transit.oebb-base-url}") String baseUrl,
@@ -48,19 +45,17 @@ public class OebbClient {
                       @Value("${transit.oebb-stop-name}") String stopName) {
         var requestFactory = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build());
-        requestFactory.setReadTimeout(Duration.ofSeconds(10));
+        requestFactory.setReadTimeout(Duration.ofSeconds(5));
         this.http = builder.baseUrl(baseUrl).requestFactory(requestFactory).build();
         this.stationId = stationId.trim();
         this.stopName = stopName;
     }
 
-    public synchronized List<Departure> departures() {
-        if (stationId.isEmpty()) {
-            return List.of();
-        }
-        if (Instant.now().isBefore(cachedAt.plus(CACHE_TTL))) {
-            return cached;
-        }
+    public List<Departure> departures() {
+        return stationId.isEmpty() ? List.of() : cache.get(this::request);
+    }
+
+    private List<Departure> request() {
         String body = http.get()
                 .uri(uri -> uri.path("/bin/stboard.exe/dn")
                         .queryParam("L", "vs_scotty.vs_liveticker")
@@ -74,9 +69,7 @@ public class OebbClient {
                         .build())
                 .retrieve()
                 .body(String.class);
-        cached = parse(body, stopName, ZonedDateTime.now(VIENNA));
-        cachedAt = Instant.now();
-        return cached;
+        return parse(body, stopName, ZonedDateTime.now(VIENNA));
     }
 
     /** The body is JavaScript ({@code journeysObj = {...}}); the object literal itself is valid JSON. */

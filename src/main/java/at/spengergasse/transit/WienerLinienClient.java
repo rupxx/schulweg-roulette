@@ -8,7 +8,6 @@ import org.springframework.web.client.RestClient;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
-import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -20,13 +19,11 @@ public class WienerLinienClient {
 
     // WL sends offsets without a colon ("+0100"), which ISO_OFFSET_DATE_TIME rejects.
     private static final DateTimeFormatter WL_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSZ");
-    private static final Duration CACHE_TTL = Duration.ofSeconds(20);
 
     private final RestClient http;
     private final List<Integer> stopIds;
 
-    private List<Departure> cached = List.of();
-    private Instant cachedAt = Instant.EPOCH;
+    private final TimedCache<List<Departure>> cache = new TimedCache<>(Duration.ofSeconds(20), Duration.ofSeconds(20));
 
     public WienerLinienClient(RestClient.Builder builder,
                               @Value("${transit.api-base-url}") String baseUrl,
@@ -35,16 +32,17 @@ public class WienerLinienClient {
                               @Value("${transit.home-stops}") List<Integer> homeStops) {
         var requestFactory = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build());
-        requestFactory.setReadTimeout(Duration.ofSeconds(10));
+        requestFactory.setReadTimeout(Duration.ofSeconds(5));
         this.http = builder.baseUrl(baseUrl).requestFactory(requestFactory).build();
         this.stopIds = Stream.of(commuteStops, schoolStops, homeStops).flatMap(List::stream).distinct().toList();
     }
 
     /** Live departures for all tracked stops, cached briefly so dashboard refreshes don't hammer the API. */
-    public synchronized List<Departure> departures() {
-        if (Instant.now().isBefore(cachedAt.plus(CACHE_TTL))) {
-            return cached;
-        }
+    public List<Departure> departures() {
+        return cache.get(this::request);
+    }
+
+    private List<Departure> request() {
         JsonNode body = http.get()
                 .uri(uri -> uri.path("/ogd_realtime/monitor").queryParam("stopId", stopIds.toArray()).build())
                 .retrieve()
@@ -55,9 +53,7 @@ public class WienerLinienClient {
             String msg = body == null ? "empty response" : body.path("message").path("value").asText();
             throw new IllegalStateException("Wiener Linien API error " + code + ": " + msg);
         }
-        cached = parse(body);
-        cachedAt = Instant.now();
-        return cached;
+        return parse(body);
     }
 
     static List<Departure> parse(JsonNode root) {
