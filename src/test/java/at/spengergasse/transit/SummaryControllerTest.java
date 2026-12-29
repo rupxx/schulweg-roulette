@@ -13,7 +13,6 @@ import java.time.ZonedDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -34,7 +33,7 @@ class SummaryControllerTest {
     LiveDepartures live;
 
     @MockitoBean
-    DelayRecordRepository repository;
+    WeekLeaderboard weekLeaderboard;
 
     @MockitoBean
     DisruptionClient disruptions;
@@ -53,7 +52,7 @@ class SummaryControllerTest {
                 dep("12A", 3150, 6, 0),       // Spengergasse: near-school board only
                 dep("U4", 4417, 5, 0),        // Pilgramgasse: only on the way home, not near school
                 dep("S80", 0, 8, 1)));        // ÖBB train
-        when(repository.leaderboard(any())).thenReturn(List.of(new LineStats("59A", 4.21, 12L, 9)));
+        when(weekLeaderboard.get()).thenReturn(List.of(new LineStats("59A", 4.21, 12L, 9)));
 
         mvc.perform(get("/api/summary").header("Origin", "https://example.org"))
                 .andExpect(status().isOk())
@@ -79,7 +78,7 @@ class SummaryControllerTest {
     void unreachableDisruptionInfoIsNotAnAllClear() throws Exception {
         when(live.fetch()).thenReturn(List.of());
         when(disruptions.current()).thenThrow(new IllegalStateException("timeout"));
-        when(repository.leaderboard(any())).thenReturn(List.of());
+        when(weekLeaderboard.get()).thenReturn(List.of());
 
         mvc.perform(get("/api/summary"))
                 .andExpect(status().isOk())
@@ -89,7 +88,7 @@ class SummaryControllerTest {
     @Test
     void summaryDegradesGracefullyWhenApiIsDown() throws Exception {
         when(live.fetch()).thenThrow(new IllegalStateException("timeout"));
-        when(repository.leaderboard(any())).thenReturn(List.of());
+        when(weekLeaderboard.get()).thenReturn(List.of());
 
         mvc.perform(get("/api/summary"))
                 .andExpect(status().isOk())
@@ -98,6 +97,18 @@ class SummaryControllerTest {
                 .andExpect(jsonPath("$.nearSchool").isEmpty())
                 .andExpect(jsonPath("$.worstLineOfWeek").value("No delays logged yet"))
                 .andExpect(jsonPath("$.recommendedRoute.recommended").value("No connection in the live feed right now"));
+    }
+
+    @Test
+    void departuresStillWorkWithoutTheDatabase() throws Exception {
+        when(live.fetch()).thenReturn(List.of(dep("U6", 4605, 10, 0)));
+        when(weekLeaderboard.get()).thenThrow(new IllegalStateException("no connection"));
+
+        mvc.perform(get("/api/summary"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.departures[0].line").value("U6"))
+                .andExpect(jsonPath("$.leaderboard").doesNotExist())
+                .andExpect(jsonPath("$.worstLineOfWeek").value("not available right now"));
     }
 
     private static ZonedDateTime at(int year, int month, int day, int hour) {
