@@ -49,7 +49,7 @@ There's no check on weekends and in the school holidays. Whenever there's nothin
 
 ### Way home
 
-From 08:00, when being on time doesn't matter anymore, until 20:00, when I'm usually home, the dashboard plans the trip home instead of the trip to school. It shows the fastest connection leg by leg, when to leave school, when I'd be home and how long it takes. Below that, the next few connections home, each with its lines, arrival time and minutes on the way. Connections that leave later but don't get me home any later are skipped.
+From 08:00, when being on time doesn't matter anymore, until 20:00 the dashboard plans the trip home instead of the trip to school. It shows the fastest connection leg by leg, when to leave school, when I'd be home and how long it takes. Below that, the next few connections home, each with its lines, arrival time and minutes on the way. Connections that leave later but don't get me home any later are skipped.
 
 Like on the way to school, it compares my routes home: the U6 to Michelbeuern, the U6 to Währinger Straße and the 40/41/42 from there, the U4 to Spittelau and the U6 back, the way I sometimes go with friends, and the 1 from Matzleinsdorfer Platz all the way to Schottentor and the 40/41/42 from there. The U4 one is usually the slowest, but now I can see by how much. The dashboard shows the two fastest routes; the other two are one click away. The switch time is a setting (`TRANSIT_HOME_MODE_UNTIL`). Details in [Route model](#route-model).
 
