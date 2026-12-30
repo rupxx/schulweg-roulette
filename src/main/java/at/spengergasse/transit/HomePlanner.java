@@ -147,7 +147,7 @@ public class HomePlanner {
         this.homeUntil = homeUntil;
     }
 
-    /** From school start until {@code transit.home-mode-until} (20:00, when I'm usually home) it's about getting home. */
+    /** From school start until {@code transit.home-mode-until} (20:00) it's about getting home. */
     public boolean isHomeTime(LocalTime time) {
         return !time.isBefore(schoolStart) && time.isBefore(homeUntil);
     }
