@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.jdbc.DataSourceProperties;
 
 import java.net.URI;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -48,6 +49,19 @@ class DatabaseConfigTest {
                 .hasMessageContaining("DATABASE_URL must start with postgresql:// or jdbc:")
                 .hasMessageContaining("\"c340ee26...\"")
                 .hasMessageNotContaining("cce8b4bc");
+    }
+
+    @Test
+    void neverPutsThePasswordInTheErrorMessage() {
+        for (String url : List.of("postgresql://app:hush^hush@host/db", "postgresql://app:hush@hush@host/db", "postgresql://host/db")) {
+            DataSourceProperties properties = new DataSourceProperties();
+            properties.setUrl(url);
+
+            assertThatThrownBy(() -> new DatabaseConfig().dataSource(properties))
+                    .hasMessageContaining("must look like postgresql://user:password@host/db")
+                    .hasNoCause()
+                    .hasMessageNotContaining("hush");
+        }
     }
 
     @Test
