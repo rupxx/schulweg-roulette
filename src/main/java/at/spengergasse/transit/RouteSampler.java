@@ -8,6 +8,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
@@ -22,6 +24,7 @@ public class RouteSampler {
 
     private static final Logger log = LoggerFactory.getLogger(RouteSampler.class);
     private static final ZoneId VIENNA = ZoneId.of("Europe/Vienna");
+    private static final Duration RETENTION = Duration.ofDays(30);
 
     private final LiveDepartures live;
     private final CommutePlanner commutePlanner;
@@ -53,6 +56,13 @@ public class RouteSampler {
             return;
         }
         sampleAt(now, departures).ifPresent(repository::save);
+    }
+
+    // kept as long as the delay records, deleted right after the delay purge
+    @Scheduled(cron = "45 0 6 * * MON-FRI", zone = "Europe/Vienna")
+    public void purgeOldSamples() {
+        int deleted = repository.deleteOlderThan(Instant.now().minus(RETENTION));
+        log.info("Purged {} route samples older than {} days", deleted, RETENTION.toDays());
     }
 
     /** Empty when none of the routes has a connection in the live feed. */
