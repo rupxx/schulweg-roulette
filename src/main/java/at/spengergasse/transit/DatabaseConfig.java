@@ -24,7 +24,7 @@ class DatabaseConfig {
     HikariDataSource dataSource(DataSourceProperties properties) {
         String url = clean(properties.getUrl());
         if (url.startsWith("postgres://") || url.startsWith("postgresql://")) {
-            URI uri = URI.create(url);
+            URI uri = parse(url);
             String[] credentials = uri.getRawUserInfo().split(":", 2);
             properties.setUrl(toJdbcUrl(uri));
             properties.setUsername(decode(credentials[0]));
@@ -38,6 +38,21 @@ class DatabaseConfig {
                     + start + "\". Paste only the connection string, without quotes or a psql command.");
         }
         return properties.initializeDataSourceBuilder().type(HikariDataSource.class).build();
+    }
+
+    /** The message of URI.create() contains the whole URL with the password, so it must not end up in the log. */
+    private static URI parse(String url) {
+        URI uri = null;
+        try {
+            uri = URI.create(url);
+        } catch (IllegalArgumentException e) {
+            // explained below, without the value
+        }
+        if (uri == null || uri.getHost() == null || uri.getRawUserInfo() == null) {
+            throw new IllegalStateException("DATABASE_URL must look like postgresql://user:password@host/db. "
+                    + "Special characters in the password have to be encoded, e.g. @ as %40.");
+        }
+        return uri;
     }
 
     static String toJdbcUrl(URI uri) {

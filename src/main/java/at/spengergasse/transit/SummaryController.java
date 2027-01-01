@@ -10,7 +10,6 @@ import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -33,7 +32,7 @@ public class SummaryController {
     private final DisruptionClient disruptions;
     private final CommutePlanner planner;
     private final HomePlanner homePlanner;
-    private final DelayRecordRepository repository;
+    private final WeekLeaderboard weekLeaderboard;
     private final List<Integer> commuteStops;
     private final List<Integer> schoolStops;
     private final List<Integer> homeStops;
@@ -43,7 +42,7 @@ public class SummaryController {
     private final List<String> disruptionLines;
 
     public SummaryController(LiveDepartures live, DisruptionClient disruptions, CommutePlanner planner, HomePlanner homePlanner,
-                             DelayRecordRepository repository,
+                             WeekLeaderboard weekLeaderboard,
                              SchoolCalendar calendar,
                              @Value("${transit.commute-stops}") List<Integer> commuteStops,
                              @Value("${transit.school-stops}") List<Integer> schoolStops,
@@ -55,7 +54,7 @@ public class SummaryController {
         this.disruptions = disruptions;
         this.planner = planner;
         this.homePlanner = homePlanner;
-        this.repository = repository;
+        this.weekLeaderboard = weekLeaderboard;
         this.commuteStops = commuteStops;
         this.schoolStops = schoolStops;
         this.homeStops = homeStops;
@@ -130,9 +129,15 @@ public class SummaryController {
                 .filter(d -> schoolStops.contains(d.stopId()) || !homeStops.contains(d.stopId()))
                 .toList();
 
-        List<LineStats> leaderboard = repository.leaderboard(Instant.now().minus(Duration.ofDays(7)));
-        String worstLine = leaderboard.isEmpty()
-                ? "No delays logged yet"
+        List<LineStats> leaderboard;
+        try {
+            leaderboard = weekLeaderboard.get();
+        } catch (RuntimeException e) {
+            log.warn("Database unavailable: {}", e.getMessage());
+            leaderboard = null; // the departures don't need the database, so they still work
+        }
+        String worstLine = leaderboard == null ? "not available right now"
+                : leaderboard.isEmpty() ? "No delays logged yet"
                 : String.format(Locale.ROOT, "%s (+%.1fm avg)", leaderboard.getFirst().line(), leaderboard.getFirst().avgDelay());
 
         List<Departure> board = commute.stream()
