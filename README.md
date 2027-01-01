@@ -185,12 +185,14 @@ On the way home (`HomePlanner.java`), from the Wiener Linien GTFS timetable:
 
 | Property / env var | Default | |
 |---|---|---|
-| `transit.walk.home-to-michelbeuern` / `TRANSIT_WALK_HOME_TO_MICHELBEUERN` | 9 | |
-| `transit.walk.home-to-martinstrasse` / `TRANSIT_WALK_HOME_TO_MARTINSTRASSE` | 3 | |
-| `transit.walk.home-to-vogl-platz` / `TRANSIT_WALK_HOME_TO_VOGL_PLATZ` | 2 | way home only, from the 42 |
+| `transit.walk.home-to-michelbeuern` / `TRANSIT_WALK_HOME_TO_MICHELBEUERN` | 10 | example value |
+| `transit.walk.home-to-martinstrasse` / `TRANSIT_WALK_HOME_TO_MARTINSTRASSE` | 10 | example value |
+| `transit.walk.home-to-vogl-platz` / `TRANSIT_WALK_HOME_TO_VOGL_PLATZ` | 10 | example value; way home only, from the 42 |
 | `transit.walk.reinprechtsdorfer-to-school` / `TRANSIT_WALK_REINPRECHTSDORFER_TO_SCHOOL` | 6 | |
 | `transit.walk.matzleinsdorf-to-school` / `TRANSIT_WALK_MATZLEINSDORF_TO_SCHOOL` | 10 | |
 | `transit.walk.school-to-pilgramgasse` / `TRANSIT_WALK_SCHOOL_TO_PILGRAMGASSE` | 10 | way home only |
+
+Set your own times as environment variables on the server. Locally they can go into `.env`, there with the property name, e.g. `transit.walk.home-to-michelbeuern=10`.
 
 The way home uses the same walking times the other way round.
 
@@ -225,7 +227,7 @@ docker run -p 8080:8080 schulweg-roulette
     "directU6Route": "U6 → 18 → 59A",
     "via4041Route": "41 → U6 → 6 to Matzleinsdorfer Pl.",
     "tram618Delay": 1,
-    "leaveInMinutes": 1,
+    "leaveInMinutes": 0,
     "arrivalTime": "07:55",
     "steps": [
       { "line": "U6",  "towards": "Siebenhirten", "stop": "Michelbeuern - AKH", "departsIn": 10, "time": "07:30", "delayMinutes": 0 },
@@ -233,29 +235,29 @@ docker run -p 8080:8080 schulweg-roulette
       { "line": "59A", "towards": "Oper, Karlsplatz U", "stop": "Arbeitergasse, Gürtel", "departsIn": 28, "time": "07:48", "delayMinutes": 0 }
     ],
     "warnings": [],
-    "onTime": { "schoolStart": "08:00", "makesIt": true, "spareMinutes": 5, "latestLeaveInMinutes": 1, "latestLeaveTime": "07:21" }
+    "onTime": { "schoolStart": "08:00", "makesIt": true, "spareMinutes": 5, "latestLeaveInMinutes": 0, "latestLeaveTime": "07:20" }
   },
   "wayHome": {
-    "recommended": "59A → 6 → U6 to Michelbeuern (~39 min)",
+    "recommended": "59A → 6 → U6 to Michelbeuern (~40 min)",
     "leaveInMinutes": 2,
     "leaveTime": "16:38",
-    "arrivalTime": "17:15",
-    "minutes": 39,
-    "travelMinutes": 37,
+    "arrivalTime": "17:16",
+    "minutes": 40,
+    "travelMinutes": 38,
     "steps": [
       { "line": "59A", "towards": "Bhf. Meidling S U", "stop": "Reinprechtsdorfer Straße / Arbeitergasse", "departsIn": 8, "time": "16:44", "delayMinutes": 0 },
       { "line": "6",   "towards": "Burggasse, Stadthalle U", "stop": "Arbeitergasse, Gürtel", "departsIn": 15, "time": "16:51", "delayMinutes": 0 },
       { "line": "U6",  "towards": "Floridsdorf", "stop": "Gumpendorfer Straße", "departsIn": 21, "time": "16:57", "delayMinutes": 0 }
     ],
     "routes": [
-      { "name": "U6 Michelbeuern", "via": "59A → 6 → U6 to Michelbeuern", "minutes": 39, "arrivalTime": "17:15" },
+      { "name": "U6 Michelbeuern", "via": "59A → 6 → U6 to Michelbeuern", "minutes": 40, "arrivalTime": "17:16" },
       { "name": "U6 → 40/41/42", "via": "59A → 6 → U6 → 42", "minutes": 42, "arrivalTime": "17:18" },
       { "name": "U4 Spittelau", "via": "U4 → U6 → 42", "minutes": 42, "arrivalTime": "17:18" },
       { "name": "1 → 40/41/42", "via": "1 → 41", "minutes": 51, "arrivalTime": "17:27" }
     ],
     "nextConnections": [
       { "route": "U6 Michelbeuern", "via": "59A → 6 → U6 to Michelbeuern", "lines": ["59A", "6", "U6"],
-        "leaveInMinutes": 2, "leaveTime": "16:38", "arrivalTime": "17:15", "minutes": 37 }
+        "leaveInMinutes": 2, "leaveTime": "16:38", "arrivalTime": "17:16", "minutes": 38 }
     ],
     "warnings": [],
     "untilTime": "20:00"
