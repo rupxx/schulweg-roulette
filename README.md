@@ -369,6 +369,12 @@ That's still free: Render's free plan has 750 instance hours per month and a mon
 3. Schedule: **every 10 minutes**, all day, every day (crontab `*/10 * * * *`).
 4. Optionally, turn on failure notifications so you hear about outages. cron-job.org switches a job off after too many failures in a row, so check now and then that it's still enabled.
 
+### When Render doesn't start the app again
+
+Sometimes Render stops the free instance and the pings don't wake it up. Render then answers them itself, with the header `x-render-routing: no-deploy`. Deploying the same version again brings the app back, so a GitHub workflow ([`keep-online.yml`](.github/workflows/keep-online.yml)) checks every 10 minutes and does that when the app has been stuck for 5 minutes. GitHub sometimes starts scheduled workflows late, and it switches them off after 60 days without a commit.
+
+The workflow needs Render's deploy link (**Settings → Deploy Hook**) as the repository secret `RENDER_DEPLOY_HOOK`. The link works like a password, so don't put it anywhere else.
+
 ## iOS widget (Scriptable)
 
 1. Install [Scriptable](https://apps.apple.com/app/scriptable/id1405459188) (free).

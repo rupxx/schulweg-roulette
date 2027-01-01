@@ -1,0 +1,73 @@
+# Render sometimes stops the free instance and doesn't start it again. It then answers
+# by itself, with the header "x-render-routing: no-deploy". A new deploy brings the app back,
+# so this looks every 10 minutes and deploys the same version again if that happens.
+name: Keep the app online
+
+on:
+  schedule:
+    - cron: "3-59/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      redeploy:
+        description: Deploy even if the app is online (to test the deploy link)
+        type: boolean
+        default: false
+
+permissions: {}
+
+# never two at once, so a deploy isn't started twice
+concurrency:
+  group: keep-online
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check the app and redeploy it if it's stuck
+        env:
+          HEALTH_URL: https://schulweg-roulette.onrender.com/api/health
+          DEPLOY_LINK: ${{ secrets.RENDER_DEPLOY_HOOK }} # works like a password, never print it
+          REDEPLOY: ${{ inputs.redeploy }}
+        run: |
+          # asks up to $1 times, 30 seconds apart, until the app itself answers
+          wait_until_online() {
+            for ((i = 1; i <= $1; i++)); do
+              answer=$(curl -s -i --max-time 30 "$HEALTH_URL" || true)
+              if grep -q '"status":"ok"' <<< "$answer"; then
+                echo "The app is online."
+                return 0
+              fi
+              echo "No answer from the app ($i of $1)."
+              if ((i < $1)); then sleep 30; fi
+            done
+            return 1
+          }
+
+          if [ "$REDEPLOY" != "true" ]; then
+            # a normal start takes about 2 minutes, so give it 5 before doing anything
+            if wait_until_online 11; then exit 0; fi
+
+            if ! grep -qi '^x-render-routing: no-deploy' <<< "$answer"; then
+              echo "::error::The app is offline for another reason, a new deploy wouldn't help. Look at the logs in Render."
+              exit 1
+            fi
+          fi
+
+          if [ -z "$DEPLOY_LINK" ]; then
+            echo "::error::The secret RENDER_DEPLOY_HOOK is missing, so the app can't be deployed."
+            exit 1
+          fi
+
+          echo "Telling Render to deploy."
+          if ! curl -s -f -o /dev/null --max-time 30 --retry 3 -X POST "$DEPLOY_LINK"; then
+            echo "::error::Render didn't accept the deploy. Start it by hand in Render (Manual Deploy)."
+            exit 1
+          fi
+
+          # the old version may still answer for a moment, the new one takes about 3 minutes
+          sleep 240
+          if ! wait_until_online 12; then
+            echo "::error::The app is still offline after the deploy. Look at the logs in Render."
+            exit 1
+          fi
